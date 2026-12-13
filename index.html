@@ -57,7 +57,7 @@ import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 
 // ---------- parameters (metres) ----------
-const BOX = 0.31, FIRM = 0.10, SOFT = 0.04, L1 = BOX + FIRM + SOFT;   // level 1 = 0.45
+const WOODH = 0.27, EVA = 0.03, BOX = WOODH + EVA, FIRM = 0.10, SOFT = 0.05, L1 = BOX + FIRM + SOFT;   // plywood 27 + EVA 3 = rigid base 30; D45 10; soft 5;   // level 1 = 0.45
 let EDGE = 0.20;                                                      // border strip without the soft layer
 const L2 = 0.75, RUN = 0.45, TOP = 0.45;                              // level 2: slope run, flat top
 const ARCS = [[333, 50, 2.75], [180, 60, 2.7], [105, 46, 2.45]];      // centre deg, span deg, radius of the foot of the slope
@@ -178,7 +178,7 @@ function cyl(r, h, color, opacity = 1) {
 }
 let seed = 7;
 let only = null;                              // section views keep only what the cut plane crosses
-const LIFT = { box: 0, firm: 1.3, soft: 2.6, ring: 3.6, cover: 5.2 };
+const LIFT = { box: 0, eva: 0.65, firm: 1.3, soft: 2.6, ring: 3.6, cover: 5.2 };
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 // ---------- the model ----------
@@ -301,7 +301,8 @@ function centre(group, y) {
 }
 function layers(lift, exploded) {
   const g = new THREE.Group(), r = new THREE.Group();
-  g.add(slab(outline(), lift.box, lift.box + BOX, C.wood, C.woodSide));
+  g.add(slab(outline(), lift.box, lift.box + WOODH, C.wood, C.woodSide));
+  g.add(slab(outline(), (lift.eva || 0) + WOODH, (lift.eva || 0) + BOX, 0x6a6d73, 0x55585e));      // EVA plates between the plywood and the foam
   g.add(slab(outline(), lift.firm + BOX, lift.firm + L1, C.firm, C.firmSide, outline(EDGE)));        // firm foam, full height on the border strip
   g.add(slab(outline(EDGE), lift.firm + BOX, lift.firm + BOX + FIRM, C.firm, C.firmSide));
   g.add(slab(outline(EDGE), lift.soft + BOX + FIRM, lift.soft + L1, C.soft, C.softSide));
@@ -309,7 +310,7 @@ function layers(lift, exploded) {
   g.add(r);
   g.userData.rings = r;
   if (exploded) {
-    const j = [], y = lift.box + BOX + 0.004, step = 0.05;
+    const j = [], y = lift.box + WOODH + 0.004, step = 0.05;
     for (let k = -4; k <= 4; k++) for (let t = -6; t < 6; t += step) {
       if (inside(k * 2.44 + 1.22, t) && inside(k * 2.44 + 1.22, t + step)) j.push(new THREE.Vector3(k * 2.44 + 1.22, y, t), new THREE.Vector3(k * 2.44 + 1.22, y, t + step));
       if (inside(t, k * 1.22) && inside(t + step, k * 1.22)) j.push(new THREE.Vector3(t, y, k * 1.22), new THREE.Vector3(t + step, y, k * 1.22));
@@ -328,9 +329,9 @@ function assembled() {
     g.add(loop([[-0.9, -0.3], [0.9, -0.3], [0.9, 0.3], [-0.9, 0.3]].map(([u, v]) => new THREE.Vector3(x + u * c - v * sn, L1 + 0.012, z + u * sn + v * c)), DASH));
   }
   if (TOPCOVER) {                              // cover over the foam only, wooden base left bare; seams towards the tables
-    const wb = slab(outline(), 0, BOX, C.wood, C.woodSide); wb.userData.k = "base";
-    g.add(wb, slab(outline(), BOX, L1, C.cloth, C.clothSide));
-    g.add(segs(SEMIS.flatMap((d) => { const a = rad(d), r0 = Math.min(BIG[0] / 2 / Math.abs(Math.cos(a)), BIG[1] / 2 / Math.abs(Math.sin(a))); return [pol(r0, d, L1 + 0.004), pol(rEdge(a), d, L1 + 0.004), pol(rEdge(a), d, L1), pol(rEdge(a), d, BOX)]; }), lineMat(0x93a4cc, 1.6)));
+    const wb = slab(outline(), 0, WOODH, C.wood, C.woodSide); wb.userData.k = "base";
+    g.add(wb, slab(outline(), WOODH, L1, C.cloth, C.clothSide));
+    g.add(segs(SEMIS.flatMap((d) => { const a = rad(d), r0 = Math.min(BIG[0] / 2 / Math.abs(Math.cos(a)), BIG[1] / 2 / Math.abs(Math.sin(a))); return [pol(r0, d, L1 + 0.004), pol(rEdge(a), d, L1 + 0.004), pol(rEdge(a), d, L1), pol(rEdge(a), d, WOODH)]; }), lineMat(0x93a4cc, 1.6)));
   } else g.add(slab(outline(), 0, L1, C.cloth, C.clothSide));
   mesas(g, L1, C.cloth, C.clothSlope);
   bordas(g, L1, C.cloth, C.clothSlope);
@@ -702,8 +703,8 @@ if (LIE) { let first = null; world.traverse((o) => { if (!first && o.userData.k 
 
 // ---------- click on an object: name and short description ----------
 const INFO = {
-  colchao: ["Colchão", "Modular, 45cm de altura total: 10cm de espuma D45 e 4cm de espuma macia ou viscoelástica sobre a base, com capa de sarja de algodão azul-marinho em quatro panos. Na faixa da borda, só espuma firme, para sentar."],
-  base: ["Base do colchão", "Caixas de compensado em módulos, com 31cm de altura."],
+  colchao: ["Colchão", "Modular, 45cm de altura total: sobre a base, 3cm de placas de EVA, 10cm de espuma D45 e 5cm de espuma macia, com capa de sarja de algodão azul-marinho em quatro panos. Na faixa da borda, só espuma firme, para sentar."],
+  base: ["Base do colchão", "Caixas de compensado em módulos, com 27cm de altura."],
   centro: ["Centro branco", "Área de projeção, entorno de 2,4m × 1,8m."],
   almofada: ["Almofada de encosto", "Solta, com aba sob o corpo. Serve em três posições: 55° com 65cm de altura, 55° com 38cm ou 35° com 46cm."],
   travesseiro: ["Travesseiro", "Solto, 50cm × 35cm, preenchido com grânulos de polipropileno."],
