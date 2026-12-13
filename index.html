@@ -695,7 +695,7 @@ const keyOf = (o) => { for (; o; o = o.parent) if (o.userData.k) return o.userDa
 function showTip(keys, x, y, nodes) {
   mark(nodes[keys[0]]);
   const [name, text] = INFO[keys[0]];
-  tip.innerHTML = `<b></b><p></p>` + (keys.length > 1 ? `<div class="more">atrás: ${keys.slice(1).map((k) => `<a data-k="${k}">${INFO[k][0]}</a>`).join(", ")}</div>` : "");
+  tip.innerHTML = `<b></b><p></p>` + (keys.length > 1 ? `<div class="more">também neste ponto: ${keys.slice(1).map((k) => `<a data-k="${k}">${INFO[k][0]}</a>`).join(", ")}</div>` : "");
   tip.querySelector("b").textContent = name; tip.querySelector("p").textContent = text;
   tip.querySelectorAll("a").forEach((a) => a.addEventListener("click", (e) => { e.stopPropagation(); showTip([a.dataset.k, ...keys.filter((k) => k !== a.dataset.k)], x, y, nodes); }));
   tip.style.display = "block";
@@ -737,6 +737,8 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   }
   const keys = [], nodes = {};
   for (const h of hitsOf(ray)) { const k = keyOf(h.object); if (!keys.includes(k) && !(k === "base" && keys.includes("colchao"))) { keys.push(k); nodes[k] = nodeOf(h.object); } }
+  const iL = keys.indexOf("luz"), iC = keys.indexOf("centro");
+  if (iL >= 0 && iC > iL) { keys.splice(iC, 1); keys.splice(iL, 0, "centro"); }   // the screen comes before the light that falls on it
   if (keys.length) showTip(keys.slice(0, 4), e.clientX, e.clientY, nodes); else closeTip();
 });
 tip.addEventListener("click", closeTip);
