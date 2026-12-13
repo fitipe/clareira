@@ -353,7 +353,7 @@ function surroundings() {
     g.add(t);
   }
   for (const deg of CYLS.filter(keep)) {                   // glass cylinder with loose papers, on a base
-    const t = new THREE.Group(), base = cyl(0.32, 0.3, C.grey), glass = cyl(0.3, 1.2, C.glass, 0.45);
+    const t = new THREE.Group(), base = cyl(0.32, 0.3, C.woodSide), glass = cyl(0.3, 1.2, C.glass, 0.45);
     base.position.y = 0.15; glass.position.y = 0.9;
     t.add(base);
     for (let i = 0; i < 9; i++) {
@@ -711,7 +711,7 @@ const INFO = {
   mesa: ["Mesa", "Madeira, em semicírculo, 2,1m de diâmetro, a 75cm do piso."],
   banquinho: ["Banquinho", "Cinco por mesa, de 40cm a 55cm de altura."],
   cartao: ["Cartões", "21cm × 10cm, sobre a mesa."],
-  cilindro: ["Cilindro dos papéis", "Acrílico, 60cm de diâmetro e 1,2m de altura, sobre base com ventilador."],
+  cilindro: ["Cilindro dos papéis", "Acrílico, 60cm de diâmetro e 1,2m de altura, encaixado em base de compensado de 30cm de altura, com o ventilador dentro."],
   espelho: ["Espelho no teto", "5m de diâmetro, com um furo no centro para a lente do projetor."],
   projetor: ["Projetor", "Atrás do espelho; só a lente passa pelo furo, voltada para o centro branco."],
   luz: ["Luz da projeção", "Entorno de 2,4m × 1,8m sobre o centro do colchão."],
