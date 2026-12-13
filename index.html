@@ -387,7 +387,7 @@ function surroundings() {
     if (F) {
       const pts = Array.from({ length: 49 }, (_, i) => { const a = -Math.PI / 2 + i / 48 * Math.PI; return [SEMI_R * Math.cos(a), SEMI_R * Math.sin(a)]; });
       t.add(slab(pts, 0.71, 0.75, WOOD, LEG));
-      for (const [x, z] of [[0.08, 0.6], [0.5, 0.3], [0.08, -0.6], [0.5, -0.3]]) { const leg = box(0.07, 0.71, 0.07, LEG); leg.position.set(x, 0.355, z); t.add(leg); }
+      for (const [x, z] of [[0.08, 0.9], [0.86, 0.28], [0.08, -0.9], [0.86, -0.28]])   // two legs at the corners of the straight side, two near the arc, between the stools { const leg = box(0.07, 0.71, 0.07, LEG); leg.position.set(x, 0.355, z); t.add(leg); }
     } else [1, -1].forEach((sg, k) => {
       const h = SEMI_H[k], pts = [[0, 0], ...Array.from({ length: 25 }, (_, i) => [SEMI_R * Math.cos(i / 24 * Math.PI / 2), sg * SEMI_R * Math.sin(i / 24 * Math.PI / 2)])];
       t.add(slab(sg > 0 ? pts : pts.slice().reverse(), h - 0.04, h, WOOD, LEG));
