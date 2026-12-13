@@ -24,6 +24,12 @@
   html, body { height: 100%; overflow: hidden; }
   #wrap, #stage { width: 100% !important; }
   #title, #legend, #scale, #nav { display: none !important; }
+  #tip { display: none; position: fixed; z-index: 5; max-width: 250px; background: #fff; border: 1px solid #1d1d1d; border-radius: 6px; padding: 10px 12px; font-size: 14px; line-height: 1.35; box-shadow: 0 3px 12px rgba(0,0,0,.18); }
+  #tip b { display: block; margin-bottom: 4px; }
+  #tip p { margin: 0; }
+  #tip .more { margin-top: 8px; font-size: 12px; color: #666; }
+  #tip .more a { color: #24345e; text-decoration: underline; cursor: pointer; }
+  #hint { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: #888; pointer-events: none; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -40,6 +46,7 @@
   <div id="scale"><span></span></div>
   <div id="nav"></div>
 </div>
+<div id="tip"></div><div id="hint">arraste para girar · toque num objeto</div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -259,6 +266,7 @@ function wedges(group) {                       // one loose cushion (35/55/90 we
     if (FLAPS[kind]) c.add(flap(...FLAPS[kind]));
     else { const f = flap(0.05, 0.65); f.position.set(-0.009, 0.447, 0); f.rotation.z = -Math.atan2(0.46, 0.655); c.add(f); }   // folded over the slope
     c.position.set(x, L1, z); c.rotation.y = -rad(hd);
+    c.userData.k = "almofada";
     group.add(c);
   }
 }
@@ -277,11 +285,11 @@ function pillows(group, base) {                // loose pillows, 50 x 35 cm
     [[R[0], 0], [R[R.length - 1], 0.11]].forEach(([P, y]) => { const m = new THREE.Vector3(c.x, base + y, c.z); for (let i = 0; i < n; i++) tri(m, P[i], P[(i + 1) % n]); });
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    group.add(outlined(new THREE.Mesh(g, flat("#f8f5ee"))));
+    const pm = outlined(new THREE.Mesh(g, flat("#f8f5ee"))); pm.userData.k = "travesseiro"; group.add(pm);
   }
 }
 function centre(group, y) {
-  group.add(slab(rect(...BIG), y, y + 0.004, C.white, C.white));
+  const cw = slab(rect(...BIG), y, y + 0.004, C.white, C.white); cw.userData.k = "centro"; group.add(cw);
   if (!H) group.add(loop(rect(...SMALL).map(([x, z]) => new THREE.Vector3(x, y + 0.012, z)), ORANGE));
 }
 function layers(lift, exploded) {
@@ -307,12 +315,14 @@ function layers(lift, exploded) {
 }
 function assembled() {
   const g = new THREE.Group();
+  g.userData.k = "colchao";
   for (const [x, z, deg] of PLACES) {
     const c = Math.cos(rad(deg)), sn = Math.sin(rad(deg));
     g.add(loop([[-0.9, -0.3], [0.9, -0.3], [0.9, 0.3], [-0.9, 0.3]].map(([u, v]) => new THREE.Vector3(x + u * c - v * sn, L1 + 0.012, z + u * sn + v * c)), DASH));
   }
   if (TOPCOVER) {                              // cover over the foam only, wooden base left bare; seams towards the tables
-    g.add(slab(outline(), 0, BOX, C.wood, C.woodSide), slab(outline(), BOX, L1, C.cloth, C.clothSide));
+    const wb = slab(outline(), 0, BOX, C.wood, C.woodSide); wb.userData.k = "base";
+    g.add(wb, slab(outline(), BOX, L1, C.cloth, C.clothSide));
     g.add(segs(SEMIS.flatMap((d) => { const a = rad(d), r0 = Math.min(BIG[0] / 2 / Math.abs(Math.cos(a)), BIG[1] / 2 / Math.abs(Math.sin(a))); return [pol(r0, d, L1 + 0.004), pol(rEdge(a), d, L1 + 0.004), pol(rEdge(a), d, L1), pol(rEdge(a), d, BOX)]; }), lineMat(0x93a4cc, 1.6)));
   } else g.add(slab(outline(), 0, L1, C.cloth, C.clothSide));
   mesas(g, L1, C.cloth, C.clothSlope);
@@ -346,6 +356,7 @@ function surroundings() {
       t.add(outlined(p, THIN, 1));
     }
     t.add(glass);
+    t.userData.k = "cilindro";
     t.position.copy(pol(rEdge(rad(deg)) + OUT, deg));
     g.add(t);
   }
@@ -376,10 +387,11 @@ function surroundings() {
     });
     if (H) for (let q = 0; q < 14; q++) {       // cards, a third of an A4 sheet (21 x 9.9 cm)
       const a = (rnd() - 0.5) * 2.8, rr = 0.2 + rnd() * (SEMI_R - 0.38), cd = box(0.21, 0.004, 0.099, rnd() < 0.5 ? "#ffffff" : "#f0c95a");
-      cd.position.set(Math.max(0.1, rr * Math.cos(a)), 0.753, rr * Math.sin(a)); cd.rotation.y = rnd() * 3.14; t.add(cd);
+      cd.position.set(Math.max(0.1, rr * Math.cos(a)), 0.753, rr * Math.sin(a)); cd.rotation.y = rnd() * 3.14; cd.userData.k = "cartao"; t.add(cd);
     }
-    for (const [a, h] of STOOLS) { const st = cyl(0.17, h, C.white); st.position.set((SEMI_R + 0.32) * Math.cos(rad(a)), h / 2, (SEMI_R + 0.32) * Math.sin(rad(a))); t.add(st); }
+    for (const [a, h] of STOOLS) { const st = cyl(0.17, h, C.white); st.position.set((SEMI_R + 0.32) * Math.cos(rad(a)), h / 2, (SEMI_R + 0.32) * Math.sin(rad(a))); st.userData.k = "banquinho"; t.add(st); }
     const nrm = edgeNormal(deg);
+    t.userData.k = "mesa";
     t.position.copy(pol(rEdge(rad(deg)), deg).addScaledVector(nrm, TGAP));
     t.rotation.y = -Math.atan2(nrm.z, nrm.x);
     g.add(t);
@@ -400,8 +412,10 @@ function ceiling() {
     cs.forEach((c, i) => { const e = cs[(i + 1) % 4]; pos.push(lens.x, lens.y, lens.z, c.x, c.y, c.z, e.x, e.y, e.z); });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.add(new THREE.Mesh(geo, flat(color, op)), segs(cs.flatMap((c) => [lens, c]), THIN));
+    const cone = new THREE.Mesh(geo, flat(color, op)); cone.userData.k = "luz";
+    g.add(cone, segs(cs.flatMap((c) => [lens, c]), THIN));
   }
+  mirror.userData.k = "espelho"; proj.userData.k = "projetor";
   g.add(mirror, proj);
   return g;
 }
@@ -577,8 +591,8 @@ if (H) {
 // ---------- scene ----------
 const q = new URLSearchParams(location.search), id = "m";
 const Wpx = window.innerWidth, Hpx = window.innerHeight;
-VIEWS.m = { title: "modelo", h: Hpx, width: Math.max(13, 9.5 * Wpx / Hpx), show: ["assembled", "around"],
-  cam: { pos: [11, 9.5, 9.5], target: [0, 0.4, 0] }, legend: [] };
+VIEWS.m = { title: "modelo", h: Hpx, width: Math.max(13.5, 10.5 * Wpx / Hpx), show: ["assembled", "around", "ceiling"],
+  cam: { pos: [11, 9.9, 9.5], target: [0, 0.8, 0] }, legend: [] };
 const view = VIEWS[id];
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => location.reload(), 300); });
 only = view.onlyAt === 180 ? CUT : view.onlyAt ?? null;
@@ -620,7 +634,49 @@ if (view.cam.up) camera.up.set(...view.cam.up);
 camera.lookAt(target);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(target);
+controls.enablePan = false;                    // the turning centre stays on the mattress
+controls.minZoom = 0.6; controls.maxZoom = 5;
 controls.update();
+
+// ---------- click on an object: name and short description ----------
+const INFO = {
+  colchao: ["Colchão", "Espuma firme de 10 cm e espuma macia de 4 cm, com capa de tecido em quatro panos. Fica a 45 cm do piso em toda a borda; na faixa da borda, só espuma firme, para sentar."],
+  base: ["Base do colchão", "Caixas de madeira em módulos, com 31 cm de altura."],
+  centro: ["Centro branco", "Área de projeção, 2,4 × 1,8 m."],
+  almofada: ["Almofada de encosto", "Solta, com aba sob o corpo. Serve em três posições: 55° com 65 cm de altura, 55° com 38 cm ou 35° com 46 cm."],
+  travesseiro: ["Travesseiro", "Solto, 50 × 35 cm."],
+  mesa: ["Mesa", "Madeira, em semicírculo, Ø 2,1 m, a 75 cm do piso."],
+  banquinho: ["Banquinho", "Cinco por mesa, de 40 a 55 cm de altura."],
+  cartao: ["Cartões", "21 × 10 cm, sobre a mesa."],
+  cilindro: ["Cilindro dos papéis", "Vidro, Ø 60 cm × 1,2 m, sobre base com ventilador."],
+  espelho: ["Espelho no teto", "Ø 5 m, com o projetor no centro."],
+  projetor: ["Projetor", "No centro do espelho, voltado para o centro branco."],
+  luz: ["Luz da projeção", "2,4 × 1,8 m sobre o centro do colchão."],
+};
+const tip = document.getElementById("tip"), ray = new THREE.Raycaster();
+ray.params.Line2 = { threshold: 0 };
+const keyOf = (o) => { for (; o; o = o.parent) if (o.userData.k) return o.userData.k; return null; };
+function showTip(keys, x, y) {
+  const [name, text] = INFO[keys[0]];
+  tip.innerHTML = `<b></b><p></p>` + (keys.length > 1 ? `<div class="more">atrás: ${keys.slice(1).map((k) => `<a data-k="${k}">${INFO[k][0]}</a>`).join(", ")}</div>` : "");
+  tip.querySelector("b").textContent = name; tip.querySelector("p").textContent = text;
+  tip.querySelectorAll("a").forEach((a) => a.addEventListener("click", (e) => { e.stopPropagation(); showTip([a.dataset.k, ...keys.filter((k) => k !== a.dataset.k)], x, y); }));
+  tip.style.display = "block";
+  tip.style.left = Math.max(8, Math.min(x + 14, Wpx - tip.offsetWidth - 8)) + "px";
+  tip.style.top = Math.max(8, Math.min(y + 14, Hpx - tip.offsetHeight - 8)) + "px";
+}
+let down = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { down = null; return; }   // a drag turns the model
+  down = null;
+  document.getElementById("hint").style.display = "none";
+  ray.setFromCamera(new THREE.Vector2(e.clientX / Wpx * 2 - 1, 1 - e.clientY / Hpx * 2), camera);
+  const keys = [];
+  for (const h of ray.intersectObject(world, true)) { if (h.object.isLineSegments2) continue; const k = keyOf(h.object); if (k && !keys.includes(k) && !(k === "base" && keys.includes("colchao"))) keys.push(k); }
+  if (keys.length) showTip(keys.slice(0, 4), e.clientX, e.clientY); else tip.style.display = "none";
+});
+tip.addEventListener("click", () => { tip.style.display = "none"; });
 
 // annotations
 const pairs = (list) => list.flatMap(([a, b]) => [a, b]);
