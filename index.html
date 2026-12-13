@@ -713,10 +713,10 @@ function mark(node) {                          // outline of the selected object
 }
 const closeTip = () => { tip.style.display = "none"; mark(null); };
 const hitsOf = (r) => r.intersectObject(world, true).filter((h) => !h.object.isLineSegments2 && keyOf(h.object));
-let down = null, wasOpen = false;
-renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; wasOpen = tip.style.display === "block"; if (wasOpen) closeTip(); });
+let down = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener("pointerup", (e) => {
-  if (!down || wasOpen || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { down = null; return; }   // a drag turns the model; a click with the box open only closes it
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { down = null; return; }   // a drag turns the model
   down = null;
   document.getElementById("hint").style.display = "none";
   ray.setFromCamera(new THREE.Vector2(e.clientX / Wpx * 2 - 1, 1 - e.clientY / Hpx * 2), camera);
