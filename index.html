@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<title>Clareira: modelo 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  body { margin: 0; background: #fff; font-family: Helvetica, Arial, sans-serif; color: #1d1d1d; }
+  #wrap { width: 1500px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0; padding: 26px 40px 8px; }
+  #stage { position: relative; width: 1500px; overflow: hidden; }
+  #stage canvas { display: block; }
+  .n { position: absolute; width: 24px; height: 24px; margin: -13px 0 0 -13px; border: 1.5px solid #1d1d1d;
+       border-radius: 50%; background: #fff; font: bold 13px/24px Helvetica, Arial, sans-serif; text-align: center; }
+  .d { position: absolute; transform: translate(-50%, -50%); font-size: 15px; background: #fff; padding: 0 4px; white-space: nowrap; }
+  #legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 40px; padding: 12px 40px 6px; font-size: 18px; }
+  #legend div { display: flex; align-items: center; gap: 10px; }
+  #legend .n { position: static; margin: 0; flex: none; }
+  #scale { margin: 14px 40px 20px; height: 12px; border: 1.4px solid #1d1d1d; border-top: none; position: relative; box-sizing: border-box; }
+  #scale span { position: absolute; left: 100%; top: -3px; margin-left: 12px; font-size: 15px; white-space: nowrap; }
+  #nav { padding: 10px 40px; font-size: 15px; }
+  #nav a { margin-right: 16px; color: #1d1d1d; }
+  html, body { height: 100%; overflow: hidden; }
+  #wrap, #stage { width: 100% !important; }
+  #title, #legend, #scale, #nav { display: none !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="wrap">
+  <h1 id="title"></h1>
+  <div id="stage"></div>
+  <div id="legend"></div>
+  <div id="scale"><span></span></div>
+  <div id="nav"></div>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+
+// ---------- parameters (metres) ----------
+const BOX = 0.31, FIRM = 0.10, SOFT = 0.04, L1 = BOX + FIRM + SOFT;   // level 1 = 0.45
+let EDGE = 0.20;                                                      // border strip without the soft layer
+const L2 = 0.75, RUN = 0.45, TOP = 0.45;                              // level 2: slope run, flat top
+const ARCS = [[333, 50, 2.75], [180, 60, 2.7], [105, 46, 2.45]];      // centre deg, span deg, radius of the foot of the slope
+const N2 = new URLSearchParams(location.search).get("n2") || "h";
+const H = N2 === "h", TOPCOVER = H;
+if (H) EDGE = 0.5;
+const LAYOUTS = {                                             // deg, radius, width (tangential), depth (radial), height, twist
+  a: [[180, 3.3, 2.0, 1.3, 0.30, 0], [255, 2.9, 1.1, 1.1, 0.30, 20], [345, 3.3, 1.5, 0.9, 0.15, -15], [90, 3.1, 1.5, 0.9, 0.15, 10]],
+  b: [[180, 1.975, 1.3, 0.45, 0.15, 0], [72.39, 1.652, 1.5, 0.45, 0.15, 17.61],        // low, along two sides of the image
+      [338, 3.3, 0.85, 1.35, 0.30, 0], [215, 3.3, 0.85, 1.35, 0.30, 0]],              // high, pointing to the centre
+  c: [[90, 0, 1.0, 1.35, 0.30, 0, 1], [210, 0, 1.0, 1.35, 0.30, 0, 1], [330, 0, 1.0, 1.35, 0.30, 0, 1],          // edge plateaus, outer face flush with the edge
+      [90.001, 0, 0.76, 0.55, 0.25, 0, 1, 0.30], [210.001, 0, 0.76, 0.55, 0.25, 0, 1, 0.30], [330.001, 0, 0.76, 0.55, 0.25, 0, 1, 0.30],   // standing-height step on top
+      [10, 2.15, 0.5, 0.35, 0.10, 25], [48, 2.05, 0.5, 0.35, 0.10, -40], [95, 1.6, 0.5, 0.35, 0.10, 8], [128, 2.0, 0.5, 0.35, 0.10, 55],   // loose pillows
+      [170, 2.1, 0.5, 0.35, 0.10, -20], [200, 2.3, 0.5, 0.35, 0.10, 70], [262, 1.65, 0.5, 0.35, 0.10, -12], [300, 2.0, 0.5, 0.35, 0.10, 35], [335, 2.2, 0.5, 0.35, 0.10, -60]],
+  d: [], e: [], f: [], g: [], h: [],
+};
+const BW = ["e", "f", "g"].includes(N2) ? 2.5 : 1.8;
+const BORDAS = ["d", "e", "f", "g"].includes(N2) ? [[90, BW, 0.40, 60], [210, BW, 0.50, 50], [330, BW, 0.60, 40]] : [];   // deg, width along the edge, height above the mattress, slope of the side facing the centre
+const SIDE_SLOPE = 60, TOP_DEPTH = 0.45;
+const PILLOWS = ["d", "e", "f", "g", "h"].includes(N2) ? [[10, 2.15, 25], [48, 2.05, -40], [95, 1.6, 8], [125, 2.0, 55], [183, 2.1, -20], [205, 2.3, 70], [262, 1.65, -12], [300, 2.0, 35], [335, 2.2, -60]] : [];   // deg, radius, twist
+const CUSH_RAW = H ? [[2.755, 1.527, 219, "A"], [-1.180, 3.242, 302, "B"], [-2.048, 2.274, 312, "A"], [0.592, -3.043, 93, "A"], [4.263, -0.561, 160.5, "C"], [-1.787, -2.916, 48.5, "B"], [-3.952, -1.361, 34, "C"]] : [];   // x, z, heading, position
+const cushAt = (i, v, y) => new THREE.Vector3(CUSH[i][0] + Math.cos(rad(CUSH[i][2])) * v, L1 + y, CUSH[i][1] + Math.sin(rad(CUSH[i][2])) * v);
+const MODS = [];                                // border modules of the mattress itself: deg, width, depth, height above level 1
+if (N2 === "f") [330, 90, 210].forEach((b, k) => {
+  const hs = [[0, 0.05, 0.10], [0.05, 0.10, 0], [0.10, 0, 0.05]][k], ts = [[0, 0.05], [0.05, 0.10], [0.10, 0]][k];
+  [24.5, 36.5, 48.5].forEach((o, i) => MODS.push([(b + o) % 360, 0.85, 1.0, hs[i]]));          // entrance
+  [66.7, 77.3].forEach((o, i) => MODS.push([(b + o) % 360, 0.72, 0.8, ts[i]]));                // in front of the table
+});
+const MESAS = LAYOUTS[N2];
+const PLACES = N2 === "b" ? [[-3.1, -0.35, 0], [-3.1, 0.35, 0], [0.15, 2.7, 90], [0.85, 2.7, 90]] : [];   // lying modules 180 x 60 cm: x, z, direction
+const BIG = H ? [2.4, 1.8] : [3.2, 2.4], SMALL = [1.6, 1.2];
+const CEIL = 3.0, R_MIRROR = 2.5, LENS = 2.82;
+const G = N2 === "g" || H, F = N2 === "f" || G, E = N2 === "e" || F;
+const TVS = E ? [] : [180, 300, 60], CYLS = H ? [87, 177, 267, 357] : E ? [107, 234, 351] : [0, 120, 240], TABLES = E ? [] : [30, 150, 270], OUT = 1.0, TGAP = 0.1;
+const SEMIS = H ? [42, 132, 222, 312] : E ? [42, 162, 282] : [], SEMI_R = H ? 1.05 : 0.75, SEMI_H = [0.75, 0.60];        // half-round wooden tables, two heights side by side
+const STOOLS = H ? [[72, 0.55], [36, 0.50], [0, 0.45], [-36, 0.40], [-72, 0.50]] : F ? [[68, 0.55], [26, 0.50], [-26, 0.45], [-68, 0.40]] : [[68, 0.48], [26, 0.42], [-26, 0.36], [-68, 0.30]];                  // angle round the arc, height
+const STEPS = E && !F ? [[6, 1.8, 0.45, 0.22], [126, 1.8, 0.45, 0.30]] : [];              // entrance steps outside the edge: deg, width, depth, height
+const rEdge = (a) => 4.1 + 0.32 * Math.cos(2 * a + 0.3) + 0.18 * Math.cos(3 * a + 1.1) + 0.07 * Math.cos(5 * a + 2);
+const CUSH = CUSH_RAW;   // steep positions (A, B) just outside the pillows, the lying one (C) near the edge
+const rad = (d) => d * Math.PI / 180;
+const pol = (r, deg, y = 0) => new THREE.Vector3(r * Math.cos(rad(deg)), y, r * Math.sin(rad(deg)));
+const outline = (inset = 0, n = 240) => Array.from({ length: n }, (_, i) => {
+  const a = i / n * Math.PI * 2, r = rEdge(a) - inset;
+  return [r * Math.cos(a), r * Math.sin(a)];
+});
+const rect = (w, d) => [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+const edgeNormal = (deg) => {                 // outward normal of the mattress outline
+  const a = pol(rEdge(rad(deg - 0.5)), deg - 0.5), b = pol(rEdge(rad(deg + 0.5)), deg + 0.5);
+  return new THREE.Vector3(b.z - a.z, 0, a.x - b.x).normalize();
+};
+const tablePos = (deg) => pol(rEdge(rad(deg)), deg).addScaledVector(edgeNormal(deg), TGAP + 0.325);
+const inside = (x, z) => Math.hypot(x, z) < rEdge(Math.atan2(z, x));
+
+const C = {
+  ink: 0x1d1d1d, cloth: H ? 0x24345c : 0xe8d8b4, clothSide: H ? 0x1a2745 : 0xd6c49a, clothSlope: 0xdccb9f, clothBack: 0xcdb98c,
+  wood: 0xdcbd8e, woodSide: 0xc9a574, firm: 0xf3e6a4, firmSide: 0xe7d584, soft: 0xc4dfce, softSide: 0xa9cdb8,
+  ring: 0xeccf86, ringSide: 0xdfbd6a, white: 0xffffff, mirror: 0x3b7ea1, glass: 0xdfeef5, grey: 0xb9bcc0, tv: 0xf4f4f2, screen: 0x3a4656,
+};
+
+// ---------- helpers ----------
+const lineMats = [];
+const lineMat = (color = C.ink, width = 1.5, dashed = false) => {
+  const m = new LineMaterial({ color, linewidth: width, dashed, dashSize: 0.14, gapSize: 0.09 });
+  lineMats.push(m);
+  return m;
+};
+const INK = lineMat(), THIN = lineMat(C.ink, 1.0), DASH = lineMat(C.ink, 1.3, true), BLUE = lineMat(C.mirror, 2.0, true),
+      JOINT = lineMat(0x8a6f45, 1.0), ORANGE = lineMat(0xd9822b, 1.4);
+const flat = (color, opacity = 1) => new THREE.MeshBasicMaterial({
+  color, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: opacity === 1,
+  polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+});
+function outlined(mesh, mat = INK, angle = 25) {
+  const g = new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(mesh.geometry, angle));
+  mesh.add(new LineSegments2(g, mat));
+  return mesh;
+}
+function segs(points, mat = INK) {            // points: flat list of Vector3 pairs
+  const g = new LineSegmentsGeometry().setPositions(points.flatMap((p) => [p.x, p.y, p.z]));
+  const l = new LineSegments2(g, mat);
+  if (mat.dashed) l.computeLineDistances();
+  return l;
+}
+const loop = (pts, mat) => segs(pts.flatMap((p, i) => [p, pts[(i + 1) % pts.length]]), mat);
+function slab(pts, y0, y1, cap, side, hole = null) {
+  const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+  if (hole) shape.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, y0, 0);
+  return outlined(new THREE.Mesh(g, [flat(cap), flat(side)]));
+}
+function prism(A, B, colors) {                // A, B: matching end profiles; one colour per side face, last one for the ends
+  const pos = [], g = new THREE.BufferGeometry(), n = A.length;
+  const tri = (a, b, c) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    tri(A[i], A[j], B[j]); tri(A[i], B[j], B[i]);
+    g.addGroup(i * 6, 6, i);
+  }
+  for (const P of [A, B]) for (let i = 1; i < n - 1; i++) tri(P[0], P[i], P[i + 1]);
+  g.addGroup(n * 6, (n - 2) * 6, n);
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  return outlined(new THREE.Mesh(g, colors.map((c) => flat(c))));
+}
+function box(w, h, d, color, edges = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), flat(color));
+  return edges ? outlined(m) : m;
+}
+function cyl(r, h, color, opacity = 1) {
+  const side = flat(new THREE.Color(color).multiplyScalar(0.86), opacity), cap = flat(color, opacity);
+  return outlined(new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 48), [side, cap, cap]));
+}
+let seed = 7;
+let only = null;                              // section views keep only what the cut plane crosses
+const LIFT = { box: 0, firm: 1.3, soft: 2.6, ring: 3.6, cover: 5.2 };
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// ---------- the model ----------
+const sq = (c) => Math.sign(c) * Math.abs(c) ** (1 / 4);     // superellipse: a rectangle with rounded corners
+function mesas(group, base, top, side) {       // level 2: flat-topped blocks with a short scarp all round
+  for (const [deg, r, w, d, h, twist, flush = 0, y0 = 0] of MESAS) {
+    if (only !== null && Math.round(deg) !== only) continue;
+    const nrm = edgeNormal(deg), run = h > 0.2 ? 0.12 : h < 0.12 ? 0.05 : 0.08, n = 96;
+    const c = flush ? pol(rEdge(rad(deg)), deg).addScaledVector(nrm, -d / 2) : pol(r, deg);
+    const th = flush ? Math.atan2(nrm.z, nrm.x) + Math.PI / 2 : rad(deg + 90 + twist);
+    const ring = (inset, y) => Array.from({ length: n }, (_, i) => {
+      const t = i / n * Math.PI * 2, u = (w / 2 - inset) * sq(Math.cos(t));
+      const v = (d / 2 - inset * (flush ? 0.5 : 1)) * sq(Math.sin(t)) - (flush ? inset / 2 : 0);   // flush: the outer face stays vertical
+      return new THREE.Vector3(c.x + u * Math.cos(th) - v * Math.sin(th), y, c.z + u * Math.sin(th) + v * Math.cos(th));
+    });
+    group.add(prism(ring(0, base + y0), ring(run, base + y0 + h), [...Array(n).fill(side), top]));
+  }
+}
+const bordaPt = (deg, sArc, v, y) => { const a = deg + sArc / rEdge(rad(deg)) * 180 / Math.PI; return pol(rEdge(rad(a)) - v, a, y); };
+const bordaTop = ([deg, w, h, front], y = L1 + h) => bordaPt(deg, 0, 0.1 * h + TOP_DEPTH / 2, y);
+function bordas(group, base, top, side) {      // edge plateaus: follow the outline, outer face vertical
+  if (only !== null) return;
+  for (const [deg, w, h, front] of BORDAS) {
+    const runS = h / Math.tan(rad(SIDE_SLOPE)), runF = h / Math.tan(rad(front)), off = 0.1 * h, d = off + TOP_DEPTH + runF, n = 96;
+    const ring = (half, depth, y, v0 = 0) => Array.from({ length: n }, (_, i) => {
+      const t = i / n * Math.PI * 2;
+      return bordaPt(deg, half * sq(Math.cos(t)), v0 + depth / 2 * (1 - sq(Math.sin(t))), y);
+    });
+    const turn = (R) => [...R.slice(n / 4), ...R.slice(0, n / 4)];   // start at the middle of the convex side, so the cap fan stays inside
+    group.add(prism(turn(ring(w / 2, d, base)), turn(ring(w / 2 - runS, TOP_DEPTH, base + h, off)), [...Array(n).fill(side), top]));
+  }
+}
+function mods(group, base) {
+  if (only !== null) return;
+  for (const [deg, w, d, dh] of MODS) {
+    const n = 96, turn = (R) => [...R.slice(n / 4), ...R.slice(0, n / 4)];
+    const ring = (half, depth, y) => Array.from({ length: n }, (_, i) => {
+      const t = i / n * Math.PI * 2;
+      return bordaPt(deg, half * sq(Math.cos(t)), depth / 2 * (1 - sq(Math.sin(t))), y);
+    });
+    if (dh === 0) group.add(loop(ring(w / 2, d, base + 0.012), THIN));
+    else group.add(prism(turn(ring(w / 2, d, base)), turn(ring(w / 2 - 0.03, d - 0.12, base + dh)), [...Array(n).fill(dh > 0.07 ? "#cdb47c" : "#d6c08e"), dh > 0.07 ? "#dcc690" : "#e2cf9f"]));
+  }
+}
+function roundPoly(poly, t, seg = 8) {           // 2D polygon [v, y] with every corner rounded
+  const out = [], n = poly.length;
+  poly.forEach((b, i) => {
+    const a = poly[(i + n - 1) % n], c = poly[(i + 1) % n];
+    const toward = (q) => { const d = Math.hypot(q[0] - b[0], q[1] - b[1]), k = Math.min(t, d * 0.45) / d; return [b[0] + (q[0] - b[0]) * k, b[1] + (q[1] - b[1]) * k]; };
+    const p0 = toward(a), p1 = toward(c);
+    for (let k = 0; k <= seg; k++) { const u = k / seg; out.push([(1 - u) ** 2 * p0[0] + 2 * u * (1 - u) * b[0] + u * u * p1[0], (1 - u) ** 2 * p0[1] + 2 * u * (1 - u) * b[1] + u * u * p1[1]]); }
+  });
+  return out;
+}
+function insetPoly(poly, b) {                       // triangle or axis-aligned rectangle moved inwards by b on every side
+  if (poly.length === 3) {
+    const L = poly.map((p, i) => { const q = poly[(i + 1) % 3], r = poly[(i + 2) % 3]; return Math.hypot(q[0] - r[0], q[1] - r[1]); }), per = L[0] + L[1] + L[2];
+    const c = [0, 1].map((k) => (L[0] * poly[0][k] + L[1] * poly[1][k] + L[2] * poly[2][k]) / per);
+    const area = Math.abs((poly[1][0] - poly[0][0]) * (poly[2][1] - poly[0][1]) - (poly[2][0] - poly[0][0]) * (poly[1][1] - poly[0][1])) / 2, f = 1 - b / (2 * area / per);
+    return poly.map((p) => [c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f]);
+  }
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]), x0 = Math.min(...xs) + b, x1 = Math.max(...xs) - b, y0 = Math.min(...ys) + b, y1 = Math.max(...ys) - b;
+  return [[x0, y0], [x0, y1], [x1, y1], [x1, y0]];
+}
+function softSolid(poly, w, b, t, colors) {         // profile extruded along the width, every edge rounded by the bevel; local axes: x forward, y up, z width
+  const shape = new THREE.Shape(roundPoly(insetPoly(poly, b), t).map(([v, y]) => new THREE.Vector2(v, y)));
+  const ex = new THREE.ExtrudeGeometry(shape, { depth: w - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 6, curveSegments: 1 });
+  ex.translate(0, 0, -(w - 2 * b) / 2);
+  const src = ex.toNonIndexed().attributes.position, bins = [[], [], []], P = [0, 1, 2].map(() => new THREE.Vector3()), ab = new THREE.Vector3(), ac = new THREE.Vector3(), nn = new THREE.Vector3();
+  for (let i = 0; i < src.count; i += 3) {
+    P.forEach((p, k) => p.fromBufferAttribute(src, i + k));
+    nn.crossVectors(ab.subVectors(P[1], P[0]), ac.subVectors(P[2], P[0]));
+    if (nn.lengthSq() < 1e-16) continue;
+    nn.normalize();
+    const k = Math.abs(nn.z) > 0.6 ? 2 : (nn.x > 0.2 || (nn.y > 0.5 && nn.x > -0.2)) ? 0 : 1;
+    P.forEach((p) => bins[k].push(p.x, p.y, p.z));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(bins.flat(), 3));
+  let o = 0; bins.forEach((bin, k) => { g.addGroup(o, bin.length / 3, k); o += bin.length / 3; });
+  return outlined(new THREE.Mesh(g, colors.map((c) => flat(c))), INK, 30);
+}
+function wedges(group) {                       // one loose cushion (35/55/90 wedge, 70 cm wide, flap at the 55-degree edge) in three positions
+  const SIDE = "#cfc19d", TOP = "#f6f0e2", END = "#e0d3b3", FLAP = "#ece2c8", w = 0.7;
+  const TRI = { A: [[0, 0], [0, 0.655], [0.46, 0]], B: [[0, 0], [0.536, 0.377], [0.8, 0]], C: [[0, 0], [0, 0.46], [0.655, 0]] };   // on the short, long and middle side
+  const FLAPS = { A: [0.2, 1.06], B: [0.55, 1.4] };          // the flap starts inside the wedge, so the two read as one piece
+  const flap = (a, b) => softSolid([[a, 0], [a, 0.04], [b, 0.04], [b, 0]], w - 0.04, 0.015, 0.012, [FLAP, FLAP, FLAP]);
+  for (const [x, z, hd, kind] of CUSH) {
+    if (only !== null && Math.abs(Math.atan2(z, x) - rad(only)) > 0.02) continue;
+    const c = new THREE.Group();
+    c.add(softSolid(TRI[kind], w, 0.05, 0.09, [TOP, SIDE, END]));
+    if (FLAPS[kind]) c.add(flap(...FLAPS[kind]));
+    else { const f = flap(0.05, 0.65); f.position.set(-0.009, 0.447, 0); f.rotation.z = -Math.atan2(0.46, 0.655); c.add(f); }   // folded over the slope
+    c.position.set(x, L1, z); c.rotation.y = -rad(hd);
+    group.add(c);
+  }
+}
+function pillows(group, base) {                // loose pillows, 50 x 35 cm
+  const S = [1, 0.93, 0.78, 0.55, 0.25], HH = [0, 0.04, 0.075, 0.1, 0.11], n = 48, k = 0.1;
+  for (const [deg, r, twist] of PILLOWS) {
+    if (only !== null && deg !== only) continue;
+    const c = pol(TOPCOVER ? Math.max(Math.min(r * 0.8, 1.62), Math.min(BIG[0] / 2 / Math.abs(Math.cos(rad(deg))), BIG[1] / 2 / Math.abs(Math.sin(rad(deg)))) + 0.38) : r, deg), th = rad(deg + 90 + twist), pos = [];
+    const ring = (sc, y) => Array.from({ length: n }, (_, i) => {
+      const t = i / n * Math.PI * 2, cu = sq(Math.cos(t)), sv = sq(Math.sin(t));
+      const u = 0.25 * sc * cu * (1 - k * (1 - sv * sv)), v = 0.175 * sc * sv * (1 - k * (1 - cu * cu));
+      return new THREE.Vector3(c.x + u * Math.cos(th) - v * Math.sin(th), base + y, c.z + u * Math.sin(th) + v * Math.cos(th));
+    });
+    const R = S.map((sc, i) => ring(sc, HH[i])), tri = (a, b, cc) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, cc.x, cc.y, cc.z);
+    for (let q = 0; q < R.length - 1; q++) for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(R[q][i], R[q][j], R[q + 1][j]); tri(R[q][i], R[q + 1][j], R[q + 1][i]); }
+    [[R[0], 0], [R[R.length - 1], 0.11]].forEach(([P, y]) => { const m = new THREE.Vector3(c.x, base + y, c.z); for (let i = 0; i < n; i++) tri(m, P[i], P[(i + 1) % n]); });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    group.add(outlined(new THREE.Mesh(g, flat("#f8f5ee"))));
+  }
+}
+function centre(group, y) {
+  group.add(slab(rect(...BIG), y, y + 0.004, C.white, C.white));
+  if (!H) group.add(loop(rect(...SMALL).map(([x, z]) => new THREE.Vector3(x, y + 0.012, z)), ORANGE));
+}
+function layers(lift, exploded) {
+  const g = new THREE.Group(), r = new THREE.Group();
+  g.add(slab(outline(), lift.box, lift.box + BOX, C.wood, C.woodSide));
+  g.add(slab(outline(), lift.firm + BOX, lift.firm + L1, C.firm, C.firmSide, outline(EDGE)));        // firm foam, full height on the border strip
+  g.add(slab(outline(EDGE), lift.firm + BOX, lift.firm + BOX + FIRM, C.firm, C.firmSide));
+  g.add(slab(outline(EDGE), lift.soft + BOX + FIRM, lift.soft + L1, C.soft, C.softSide));
+  mesas(r, lift.ring + L1, C.ring, C.ringSide);
+  g.add(r);
+  g.userData.rings = r;
+  if (exploded) {
+    const j = [], y = lift.box + BOX + 0.004, step = 0.05;
+    for (let k = -4; k <= 4; k++) for (let t = -6; t < 6; t += step) {
+      if (inside(k * 2.44 + 1.22, t) && inside(k * 2.44 + 1.22, t + step)) j.push(new THREE.Vector3(k * 2.44 + 1.22, y, t), new THREE.Vector3(k * 2.44 + 1.22, y, t + step));
+      if (inside(t, k * 1.22) && inside(t + step, k * 1.22)) j.push(new THREE.Vector3(t, y, k * 1.22), new THREE.Vector3(t + step, y, k * 1.22));
+    }
+    g.add(segs(j, JOINT));
+    g.add(slab(outline(-0.02), lift.cover + L1, lift.cover + L1 + 0.015, C.cloth, C.clothSide));
+    centre(g, lift.cover + L1 + 0.015);
+  }
+  return g;
+}
+function assembled() {
+  const g = new THREE.Group();
+  for (const [x, z, deg] of PLACES) {
+    const c = Math.cos(rad(deg)), sn = Math.sin(rad(deg));
+    g.add(loop([[-0.9, -0.3], [0.9, -0.3], [0.9, 0.3], [-0.9, 0.3]].map(([u, v]) => new THREE.Vector3(x + u * c - v * sn, L1 + 0.012, z + u * sn + v * c)), DASH));
+  }
+  if (TOPCOVER) {                              // cover over the foam only, wooden base left bare; seams towards the tables
+    g.add(slab(outline(), 0, BOX, C.wood, C.woodSide), slab(outline(), BOX, L1, C.cloth, C.clothSide));
+    g.add(segs(SEMIS.flatMap((d) => { const a = rad(d), r0 = Math.min(BIG[0] / 2 / Math.abs(Math.cos(a)), BIG[1] / 2 / Math.abs(Math.sin(a))); return [pol(r0, d, L1 + 0.004), pol(rEdge(a), d, L1 + 0.004), pol(rEdge(a), d, L1), pol(rEdge(a), d, BOX)]; }), lineMat(0x93a4cc, 1.6)));
+  } else g.add(slab(outline(), 0, L1, C.cloth, C.clothSide));
+  mesas(g, L1, C.cloth, C.clothSlope);
+  bordas(g, L1, C.cloth, C.clothSlope);
+  pillows(g, L1);
+  mods(g, L1);
+  wedges(g);
+  centre(g, L1);
+  return g;
+}
+function surroundings() {
+  const g = new THREE.Group();
+  const keep = (deg) => only === null || deg % 180 === only % 180;
+  for (const deg of TVS.filter(keep)) {                    // CRT on a plinth, screen turned outwards
+    const t = new THREE.Group(), plinth = box(0.5, 0.5, 0.5, C.grey), body = box(0.5, 0.52, 0.62, C.tv), scr = box(0.02, 0.36, 0.46, C.screen);
+    plinth.position.y = 0.25; body.position.y = 0.76; scr.position.set(0.26, 0.78, 0);
+    t.add(plinth, body, scr);
+    t.position.copy(pol(rEdge(rad(deg)) + OUT, deg));
+    t.rotation.y = -rad(deg);
+    g.add(t);
+  }
+  for (const deg of CYLS.filter(keep)) {                   // glass cylinder with loose papers, on a base
+    const t = new THREE.Group(), base = cyl(0.32, 0.3, C.grey), glass = cyl(0.3, 1.2, C.glass, 0.45);
+    base.position.y = 0.15; glass.position.y = 0.9;
+    t.add(base);
+    for (let i = 0; i < 9; i++) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(H ? 0.21 : 0.1, H ? 0.099 : 0.07), flat(rnd() < 0.5 ? 0xffffff : 0xf0c95a));
+      const a = rnd() * 6.28, r = rnd() * 0.2;
+      p.position.set(r * Math.cos(a), 0.4 + rnd() * 0.95, r * Math.sin(a));
+      p.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+      t.add(outlined(p, THIN, 1));
+    }
+    t.add(glass);
+    t.position.copy(pol(rEdge(rad(deg)) + OUT, deg));
+    g.add(t);
+  }
+  for (const deg of TABLES.filter(keep)) {    // fixed rectangular table against the border, a stool at each end
+    const t = new THREE.Group(), top = box(0.65, 0.04, 1.5, C.white);
+    top.position.y = 0.72;
+    t.add(top);
+    for (const s of [-1, 1]) {
+      const leg = box(0.08, 0.7, 0.08, C.grey), plate = box(0.4, 0.015, 0.3, C.grey), st = cyl(0.17, 0.45, C.white);
+      leg.position.set(0.1, 0.35, s * 0.5); plate.position.set(0.1, 0.008, s * 0.5); st.position.set(0, 0.225, s * 1.05);
+      t.add(leg, plate, st);
+    }
+    const nrm = edgeNormal(deg);
+    t.position.copy(tablePos(deg));
+    t.rotation.y = -Math.atan2(nrm.z, nrm.x);
+    g.add(t);
+  }
+  for (const deg of SEMIS.filter(keep)) {     // half-round wooden table, straight side along the border
+    const t = new THREE.Group(), WOOD = "#e3c79c", LEG = "#c9a271";
+    if (F) {
+      const pts = Array.from({ length: 49 }, (_, i) => { const a = -Math.PI / 2 + i / 48 * Math.PI; return [SEMI_R * Math.cos(a), SEMI_R * Math.sin(a)]; });
+      t.add(slab(pts, 0.71, 0.75, WOOD, LEG));
+      for (const [x, z] of [[0.08, 0.6], [0.5, 0.3], [0.08, -0.6], [0.5, -0.3]]) { const leg = box(0.07, 0.71, 0.07, LEG); leg.position.set(x, 0.355, z); t.add(leg); }
+    } else [1, -1].forEach((sg, k) => {
+      const h = SEMI_H[k], pts = [[0, 0], ...Array.from({ length: 25 }, (_, i) => [SEMI_R * Math.cos(i / 24 * Math.PI / 2), sg * SEMI_R * Math.sin(i / 24 * Math.PI / 2)])];
+      t.add(slab(sg > 0 ? pts : pts.slice().reverse(), h - 0.04, h, WOOD, LEG));
+      for (const [x, z] of [[0.08, 0.6], [0.5, 0.3]]) { const leg = box(0.07, h - 0.04, 0.07, LEG); leg.position.set(x, (h - 0.04) / 2, sg * z); t.add(leg); }
+    });
+    if (H) for (let q = 0; q < 14; q++) {       // cards, a third of an A4 sheet (21 x 9.9 cm)
+      const a = (rnd() - 0.5) * 2.8, rr = 0.2 + rnd() * (SEMI_R - 0.38), cd = box(0.21, 0.004, 0.099, rnd() < 0.5 ? "#ffffff" : "#f0c95a");
+      cd.position.set(Math.max(0.1, rr * Math.cos(a)), 0.753, rr * Math.sin(a)); cd.rotation.y = rnd() * 3.14; t.add(cd);
+    }
+    for (const [a, h] of STOOLS) { const st = cyl(0.17, h, C.white); st.position.set((SEMI_R + 0.32) * Math.cos(rad(a)), h / 2, (SEMI_R + 0.32) * Math.sin(rad(a))); t.add(st); }
+    const nrm = edgeNormal(deg);
+    t.position.copy(pol(rEdge(rad(deg)), deg).addScaledVector(nrm, TGAP));
+    t.rotation.y = -Math.atan2(nrm.z, nrm.x);
+    g.add(t);
+  }
+  if (only === null) for (const [deg, w, d, h] of STEPS) {   // entrance step outside the edge
+    const ring = (y) => Array.from({ length: 96 }, (_, i) => { const t = i / 96 * Math.PI * 2; return bordaPt(deg, w / 2 * sq(Math.cos(t)), -d / 2 * (1 - sq(Math.sin(t))), y); });
+    const turn = (R) => [...R.slice(24), ...R.slice(0, 24)];
+    g.add(prism(turn(ring(0)), turn(ring(h)), [...Array(96).fill(C.clothSlope), C.cloth]));
+  }
+  return g;
+}
+function ceiling() {
+  const g = new THREE.Group(), mirror = cyl(R_MIRROR, 0.01, 0xcfe3ee, 0.55), proj = box(0.34, 0.15, 0.26, C.white);
+  mirror.position.y = CEIL; proj.position.y = LENS + 0.075;
+  const lens = new THREE.Vector3(0, LENS, 0);
+  for (const [[w, d], color, op] of (H ? [[BIG, 0xf5d76e, 0.2]] : [[BIG, 0xf5d76e, 0.16], [SMALL, 0xf0a24a, 0.22]])) {
+    const cs = rect(w, d).map(([x, z]) => new THREE.Vector3(x, L1 + 0.01, z)), pos = [];
+    cs.forEach((c, i) => { const e = cs[(i + 1) % 4]; pos.push(lens.x, lens.y, lens.z, c.x, c.y, c.z, e.x, e.y, e.z); });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.add(new THREE.Mesh(geo, flat(color, op)), segs(cs.flatMap((c) => [lens, c]), THIN));
+  }
+  g.add(mirror, proj);
+  return g;
+}
+function mirrorOutline() {
+  const n = 96, pts = Array.from({ length: n }, (_, i) => pol(R_MIRROR, i * 360 / n, CEIL));
+  const g = new THREE.Group();
+  g.add(loop(pts, BLUE), loop(rect(0.34, 0.26).map(([x, z]) => new THREE.Vector3(x, CEIL, z)), lineMat(C.mirror, 2.0)));
+  return g;
+}
+
+// ---------- views ----------
+const sectionN = (deg) => new THREE.Vector3(Math.sin(rad(deg)), 0, -Math.cos(rad(deg)));   // camera side of a vertical cut through the centre
+const CUT = H ? 132 : 180, R180 = rEdge(rad(CUT)), R270 = rEdge(rad(270)), FOOT = ARCS[1][2];
+const z2 = -0.03, V = (x, y, z = z2) => new THREE.Vector3(x, y, z);
+const eye = V(-2.0, 0.57), hit = V(-2.0 + 2.0 * (CEIL - 0.57) / (2 * CEIL - 0.57 - L1), CEIL);
+const B = (r, y) => new THREE.Vector3(0.03, y, -r);                                           // point on the border cut (view 5)
+const tvP = pol(rEdge(rad(60)) + OUT, 60), cyP = pol(rEdge(rad(0)) + OUT, 0), tbP = tablePos(30);
+
+const VIEWS = {
+  1: {
+    title: "1. Conjunto em planta", h: 1250, width: 13.6, scale: 5,
+    show: ["assembled", "around", "mirrorOutline"],
+    cam: { pos: [0, 30, 0.02], target: [0, 0, 0] },
+    marks: [[pol(3.3, 215, L1), 1], [pol(3.3, 180, L2), 2], [V(1.2, L1, 0.85), 3], [V(0.45, L1, 0.3), 4], [pol(R_MIRROR, 300, CEIL), 5],
+            [pol(rEdge(rad(300)) + OUT + 0.75, 300), 6], [pol(rEdge(rad(240)) + OUT + 0.65, 240), 7], [tablePos(150).addScaledVector(edgeNormal(150), 0.75), 8]],
+    legend: ["colchão, nível 1 (45 cm)", "nível 2: mesas, 15 ou 30 cm acima do colchão", "projeção máxima, 3,2 × 2,4 m", "projeção com lente comum, 1,6 × 1,2 m",
+             "espelho no teto, Ø 5 m, projetor no centro", "TV de tubo", "cilindro dos papéis", "mesa fixa encostada na borda, com dois banquinhos"],
+  },
+  2: {
+    title: "2. Corte: níveis 1 e 2", h: 520, width: 7.0, scale: 1, cut: 180, onlyAt: 180,
+    show: ["layers", "around", "centre"],
+    cam: { target: [-2.7, 0.72, 0] },
+    lines: [[V(-6.4, 0), V(1.0, 0)]],
+    cutLines: [[BOX, 0], [BOX + FIRM, EDGE], [L1, 0]],
+    dims: [[V(-R180 - 0.18, 0), V(-R180 - 0.18, L1), "45 cm"], [V(-R180 - 0.5, 0), V(-R180 - 0.5, L2), "75 cm"], [V(-3.95, L2 + 0.32), V(-2.65, L2 + 0.32), "130 cm"]],
+    marks: [[V(-1.9, 0.16), 1], [V(-1.9, L1 + 0.14), 2], [V(-2.5, L1 + 0.2), 3], [V(-3.3, L2 + 0.13), 4], [V(-0.9, L1 + 0.14), 5]],
+    legend: ["caixas de madeira, 31 cm", "nível 1: espuma firme 10 cm + macia 4 cm", "escarpa curta", "platô plano, 30 cm acima do colchão", "centro branco (projeção)"],
+  },
+  3: {
+    title: "3. Teto: espelho e projetor", h: 600, width: 14.6, scale: 5, cut: 180, onlyAt: 180,
+    show: ["assembled", "around", "ceiling"],
+    cam: { target: [0, 1.5, 0] },
+    lines: [[V(-7.1, 0), V(7.1, 0)], [V(-7.1, CEIL + 0.012), V(7.1, CEIL + 0.012)]],
+    dashed: [[eye, hit], [hit, V(0, L1)]],
+    dims: [[V(6.55, 0), V(6.55, CEIL), "3 m (suposto)"]],
+    marks: [[V(1.9, CEIL - 0.22), 1], [V(0.42, LENS + 0.05), 2], [V(0.95, 1.2), 3], [V(0.22, 1.2), 4], [V(-1.72, 1.6), 5]],
+    legend: ["espelho, Ø 5 m", "projetor no centro do espelho", "luz da projeção máxima (3,2 × 2,4 m)", "luz com lente comum (1,6 × 1,2 m)", "o que se vê deitado a 2 m do centro, pelo espelho"],
+  },
+  4: {
+    title: "4. Camadas", h: 1300, width: 13.4,
+    show: ["exploded"],
+    cam: { pos: [-11, 10.5, 15], target: [0, 2.7, 0] },
+    marks: [[pol(2.0, 110, BOX), 1], [pol(2.0, 110, LIFT.firm + BOX + FIRM), 2], [pol(2.0, 110, LIFT.soft + L1), 3], [pol(3.3, 180, LIFT.ring + L2), 4], [pol(2.6, 110, LIFT.cover + L1), 5], [V(0.9, LIFT.cover + L1 + 0.02, 0.6), 6]],
+    legend: ["caixas de madeira em módulos, 31 cm", "espuma firme, 10 cm (14 cm na faixa da borda)", "espuma macia, 4 cm", "nível 2: mesas de espuma", "capa de tecido", "centro branco (projeção)"],
+  },
+  5: {
+    title: "5. Borda", h: 700, width: 2.5, scale: 1, cut: 270,
+    show: ["layersNoRings"],
+    cam: { target: [0, 0.3, -R270 + 0.55] },
+    lines: [[B(R270 + 0.75, 0), B(R270 - 1.8, 0)], [B(R270, 0), B(R270, L1)], [B(R270 - EDGE, BOX), B(R270 - EDGE, L1)]],
+    cutLinesB: [BOX, BOX + FIRM, L1],
+    dims: [[B(R270 + 0.18, 0), B(R270 + 0.18, BOX), "31 cm"], [B(R270 + 0.52, 0), B(R270 + 0.52, L1), "45 cm"],
+           [B(R270, L1 + 0.1), B(R270 - EDGE, L1 + 0.1), EDGE * 100 + " cm"], [B(R270 - 1.45, BOX), B(R270 - 1.45, BOX + FIRM), "10 cm"], [B(R270 - 1.05, BOX + FIRM), B(R270 - 1.05, L1 + 0.0), "4 cm"]],
+    marks: [[B(R270 - 0.75, 0.15), 1], [B(R270 - 0.9, BOX + 0.05), 2], [B(R270 - EDGE - 0.18, BOX + FIRM + SOFT / 2), 3], [B(R270 - EDGE / 2, BOX + 0.07), 4]],
+    legend: ["caixa de madeira", "espuma firme", "espuma macia", "faixa da borda só com espuma firme, para sentar"],
+  },
+  6: {
+    title: "6. Entorno: TV, cilindro e mesa", h: 700, width: 11.5,
+    show: ["assembled", "around"],
+    cam: { pos: [14.6, 9.3, 9.3], target: [3.6, 0.8, 2.1] },
+    dims: [[pol(rEdge(rad(51)), 51, 0.01), pol(rEdge(rad(51)) + OUT, 51, 0.01), "1 m"]],
+    marks: [[tvP.clone().setY(1.25), 1], [cyP.clone().setY(1.75), 2], [tbP.clone().setY(0.78), 3], [pol(2.6, 28, L1), 4], [pol(3.3, 345, L1 + 0.15), 5]],
+    legend: ["TV de tubo sobre base de 50 cm, tela para fora", "cilindro de vidro, Ø 60 cm × 1,2 m, sobre base com ventilador", "mesa fixa, 150 × 65 cm, a 72 cm do piso, encostada na borda", "colchão, nível 1 (45 cm)", "nível 2: mesa baixa, 15 cm acima do colchão"],
+  },
+};
+
+if (N2 === "b") {
+  VIEWS[1].marks[0] = [pol(3.3, 290, L1), 1];
+  VIEWS[1].marks[1] = [pol(3.3, 338, L2), 2];
+  VIEWS[1].marks.push([pol(1.975, 180, L1 + 0.15), 9], [new THREE.Vector3(-3.1, L1, 0.35), 10]);
+  VIEWS[1].legend[1] = "nível 2 alto: mesas de 85 × 135 cm, 30 cm acima do colchão, apontadas para o centro";
+  VIEWS[1].legend.push("nível 2 baixo: 15 cm acima do colchão, junto à projeção", "lugar de deitar, 180 × 60 cm");
+  VIEWS[6].marks[4] = [pol(3.3, 338, L2), 5];
+  VIEWS[6].legend[4] = "nível 2 alto: mesa a 30 cm acima do colchão";
+}
+
+if (N2 === "c") {
+  const inPt = (deg, back, y) => pol(rEdge(rad(deg)), deg, y).addScaledVector(edgeNormal(deg), -back);
+  VIEWS[1].marks[0] = [pol(3.2, 270, L1), 1];
+  VIEWS[1].marks[1] = [inPt(330, 0.95, L1 + 0.3), 2];
+  VIEWS[1].marks.push([inPt(330, 0.28, L1 + 0.55), 9], [pol(2.3, 200, L1 + 0.1), 10]);
+  VIEWS[1].legend[1] = "platô na borda, parte baixa: 30 cm acima do colchão (75 cm do piso)";
+  VIEWS[1].legend.push("platô na borda, parte alta: 1 m do piso, face externa a prumo", "travesseiros soltos");
+  VIEWS[6].marks[4] = [inPt(330, 0.95, L1 + 0.3), 5];
+  VIEWS[6].legend[4] = "platô na borda: 75 cm e 1 m do piso";
+}
+
+if (N2 === "d") {
+  VIEWS[1].marks[0] = [pol(3.2, 270, L1), 1];
+  VIEWS[1].marks[1] = [bordaTop(BORDAS[2]), 2];
+  VIEWS[1].marks.push([bordaTop(BORDAS[1]), 9], [bordaTop(BORDAS[0]), 10], [pol(2.3, 200, L1 + 0.11), 11]);
+  VIEWS[1].legend[1] = "platô na borda, 105 cm do piso, encosto a 40°";
+  VIEWS[1].legend.push("platô na borda, 95 cm do piso, encosto a 50°", "platô na borda, 85 cm do piso, encosto a 60°", "travesseiros soltos, 50 × 35 cm");
+  VIEWS[6].marks[4] = [bordaTop(BORDAS[2]), 5];
+  VIEWS[6].legend[4] = "platô na borda, 105 cm do piso, encosto a 40°";
+}
+
+if (E && !H) {
+  const out = (deg, d, y) => pol(rEdge(rad(deg)), deg, y).addScaledVector(edgeNormal(deg), d);
+  const m = VIEWS[1].marks;
+  VIEWS[1].marks = [[pol(3.2, 270, L1), 1], [bordaTop(BORDAS[2]), 2], m[2], m[3], m[4], [out(351, OUT + 0.65, 1.5), 6], [out(42, 0.4, 0.75), 7],
+    [bordaPt(6, 0, -0.22, 0.22), 8], [bordaPt(126, 0, -0.22, 0.3), 9], [out(250, 0.45, 0), 10], [bordaTop(BORDAS[1]), 11], [bordaTop(BORDAS[0]), 12], [pol(2.3, 200, L1 + 0.11), 13]];
+  VIEWS[1].legend = ["colchão, nível 1 (45 cm)", "platô na borda, 105 cm do piso, encosto a 40°", "projeção máxima, 3,2 × 2,4 m", "projeção com lente comum, 1,6 × 1,2 m",
+    "espelho no teto, Ø 5 m, projetor no centro", "cilindro dos papéis", "mesa de madeira em semicírculo, metades a 75 e 60 cm do piso", "entrada com degrau de 22 cm",
+    "entrada com degrau de 30 cm", "entrada direta, 45 cm", "platô na borda, 95 cm do piso, encosto a 50°", "platô na borda, 85 cm do piso, encosto a 60°", "travesseiros soltos, 50 × 35 cm"];
+  VIEWS[6].title = "6. Entorno: entrada, mesa e cilindro";
+  VIEWS[6].dims = [[pol(rEdge(rad(359)), 359, 0.01), pol(rEdge(rad(359)) + OUT, 359, 0.01), "1 m"]];
+  VIEWS[6].marks = [[bordaPt(6, 0, -0.22, 0.22), 1], [out(351, OUT, 1.75), 2], [out(42, 0.4, 0.75), 3], [pol(2.9, 30, L1), 4], [bordaTop(BORDAS[2]), 5]];
+  VIEWS[6].legend = ["entrada com degrau de 22 cm", "cilindro de vidro, Ø 60 cm × 1,2 m, sobre base com ventilador", "mesa de madeira em semicírculo, metades a 75 e 60 cm; banquinhos de 30 a 48 cm",
+    "colchão, nível 1 (45 cm)", "platô na borda, 105 cm do piso, encosto a 40°"];
+}
+
+if (F && !H) {
+  VIEWS[1].marks[0] = [pol(2.45, 282, L1), 1];
+  VIEWS[1].legend[6] = "mesa de madeira em semicírculo, 75 cm do piso";
+  VIEWS[1].legend[7] = "módulo de borda a 45 cm"; VIEWS[1].legend[8] = "módulo de borda a 50 cm"; VIEWS[1].legend[9] = "módulo de borda a 55 cm";
+  VIEWS[1].marks[7] = [bordaPt(354.5, 0, 0.5, L1), 8]; VIEWS[1].marks[8] = [bordaPt(6.5, 0, 0.5, L1 + 0.05), 9]; VIEWS[1].marks[9] = [bordaPt(18.5, 0, 0.5, L1 + 0.1), 10];
+  VIEWS[6].marks[0] = [bordaPt(6.5, 0, 0.5, L1 + 0.05), 1];
+  VIEWS[6].legend[0] = "módulos de borda com 1 m de fundo, a 45, 50 e 55 cm do piso";
+  VIEWS[6].legend[2] = "mesa de madeira em semicírculo, 75 cm do piso; banquinhos de 40 a 55 cm";
+}
+
+if (G && !H) {
+  const drop = (arr) => arr.filter((_, i) => i < 7 || i > 9);
+  VIEWS[1].marks = drop(VIEWS[1].marks).map(([p], i) => [p, i + 1]);
+  VIEWS[1].legend = drop(VIEWS[1].legend);
+  VIEWS[1].legend[0] = "colchão, 45 cm do piso em toda a borda";
+  VIEWS[6].marks[0] = [bordaPt(6.5, 0, 0.35, L1), 1];
+  VIEWS[6].legend[0] = "borda do colchão, 45 cm do piso em toda a volta";
+  VIEWS[6].legend[3] = "colchão, nível 1 (45 cm)";
+}
+
+if (H) {
+  const out = (deg, d, y) => pol(rEdge(rad(deg)), deg, y).addScaledVector(edgeNormal(deg), d);
+  const m = VIEWS[1].marks;
+  VIEWS[1].marks = [[pol(3.3, 290, L1), 1], [V(0.7, L1, 0.5), 2], m[4], [out(267, OUT + 0.65, 1.5), 4], [out(42, 0.45, 0.76), 5],
+    [cushAt(0, 0.2, 0.4), 6], [cushAt(1, 0.4, 0.3), 7], [cushAt(4, 0.3, 0.3), 8], [pol(1.7, 205, L1 + 0.11), 9]].map(([p], i) => [p, i + 1]);
+  VIEWS[1].legend = ["colchão, 45 cm do piso em toda a borda; capa de tecido em quatro panos sobre base de madeira", "projeção, 2,4 × 1,8 m", "espelho no teto, Ø 5 m, projetor no centro", "cilindro dos papéis",
+    "mesa de madeira em semicírculo, Ø 2,1 m, 75 cm do piso, com cartões de 21 × 10 cm", "almofada de encosto apoiada no lado curto: 55°, 65 cm de altura, aba sob o corpo", "a mesma almofada apoiada no lado longo: 55°, 38 cm de altura, aba sob o corpo", "a mesma almofada apoiada no lado médio: 35°, 46 cm de altura, aba dobrada", "travesseiros soltos, 50 × 35 cm"];
+  VIEWS[6].title = "6. Entorno: entrada, mesa e cilindro";
+  VIEWS[6].dims = [[pol(rEdge(rad(5)), 5, 0.01), pol(rEdge(rad(5)) + OUT, 5, 0.01), "1 m"]];
+  VIEWS[6].marks = [[cushAt(0, 0.2, 0.4), 1], [out(357, OUT, 1.75), 2], [out(42, 0.45, 0.76), 3], [pol(2.5, 48, L1), 4], [cushAt(4, 0.3, 0.3), 5]];
+  VIEWS[6].legend = ["almofada de encosto, 55°, com aba sob o corpo", "cilindro de vidro, Ø 60 cm × 1,2 m, sobre base com ventilador",
+    "mesa de madeira em semicírculo, Ø 2,1 m, 75 cm do piso; cinco banquinhos de 40 a 55 cm", "colchão, 45 cm do piso em toda a borda", "a mesma almofada deitada, 35°, aba dobrada"];
+  const cx = Math.hypot(CUSH[2][0], CUSH[2][1]);                                    // the cushion on the cut plane, back at x = -cx
+  Object.assign(VIEWS[2], {
+    title: "2. Corte: colchão, almofada e mesa", show: ["layers", "around", "centre", "soft"],
+    dims: [[V(0.55, 0), V(0.55, L1), "45 cm"], [V(-cx - 0.12, L1), V(-cx - 0.12, L1 + 0.655), "65 cm"]],
+    marks: [[V(-0.25, 0.16), 1], [V(-0.25, L1 - 0.07), 2], [V(-cx + 0.17, L1 + 0.2), 3], [V(-0.8, L1 + 0.14), 4], [V(-R180 - TGAP - 0.5, 0.93), 5], [V(-R180 - TGAP - SEMI_R - 0.32, 0.62), 6]],
+    legend: ["caixas de madeira, 31 cm", "espuma firme 10 cm + macia 4 cm", "almofada de encosto, com aba sob o corpo", "centro branco (projeção)", "mesa de madeira, 75 cm do piso", "banquinho"],
+  });
+  Object.assign(VIEWS[3], {
+    marks: [VIEWS[3].marks[0], VIEWS[3].marks[1], [V(0.6, 1.2), 3], [VIEWS[3].marks[4][0], 4]],
+    legend: ["espelho, Ø 5 m", "projetor no centro do espelho", "luz da projeção (2,4 × 1,8 m)", "o que se vê deitado a 2 m do centro, pelo espelho"],
+  });
+  LIFT.cover = 4.0;
+  Object.assign(VIEWS[4], {
+    marks: [VIEWS[4].marks[0], VIEWS[4].marks[1], VIEWS[4].marks[2], [pol(3.4, 85, LIFT.cover + L1), 4], [V(0.7, LIFT.cover + L1 + 0.02, 0.5), 5], [cushAt(0, 0.2, 0.4).setY(LIFT.cover + L1 + 0.4), 6]],
+    legend: ["caixas de madeira em módulos, 31 cm", "espuma firme, 10 cm (14 cm na faixa da borda)", "espuma macia, 4 cm", "capa de tecido sobre a espuma, em quatro panos", "centro branco (projeção)", "almofadas de encosto e travesseiros, soltos"],
+  });
+}
+
+// ---------- scene ----------
+const q = new URLSearchParams(location.search), id = "m";
+const Wpx = window.innerWidth, Hpx = window.innerHeight;
+VIEWS.m = { title: "modelo", h: Hpx, width: Math.max(13, 9.5 * Wpx / Hpx), show: ["assembled", "around"],
+  cam: { pos: [11, 9.5, 9.5], target: [0, 0.4, 0] }, legend: [] };
+const view = VIEWS[id];
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => location.reload(), 300); });
+only = view.onlyAt === 180 ? CUT : view.onlyAt ?? null;
+const stage = document.getElementById("stage");
+stage.style.height = Hpx + "px";
+document.getElementById("title").textContent = "Clareira — " + view.title;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.max(2, window.devicePixelRatio));
+renderer.setSize(Wpx, Hpx);
+renderer.setClearColor(0xffffff, 1);
+stage.appendChild(renderer.domElement);
+lineMats.forEach((m) => m.resolution.set(Wpx, Hpx));
+
+const scene = new THREE.Scene();
+const zero = { box: 0, firm: 0, soft: 0, ring: 0, cover: 0 };
+const parts = {
+  assembled, around: surroundings, ceiling, mirrorOutline,
+  layers: () => layers(zero, false),
+  layersNoRings: () => { const g = layers(zero, false); g.userData.rings.visible = false; return g; },
+  exploded: () => { const g = layers(LIFT, true); if (H) { const sg = parts.soft(); sg.position.y = LIFT.cover + 0.015; g.add(sg); } return g; },
+  soft: () => { const g = new THREE.Group(); wedges(g); pillows(g, L1); return g; },
+  centre: () => { const g = new THREE.Group(); centre(g, L1); return g; },
+};
+const world = new THREE.Group();
+scene.add(world);
+view.show.forEach((k) => world.add(parts[k]()));
+if (view.onlyAt === 180) world.rotation.y = -rad(180 - CUT);   // bring the cut direction onto the drawing plane
+
+const hView = view.width * Hpx / Wpx;
+const camera = new THREE.OrthographicCamera(-view.width / 2, view.width / 2, hView / 2, -hView / 2, 0.1, 200);
+const target = new THREE.Vector3(...view.cam.target);
+if (view.cut !== undefined) {
+  const n = sectionN(view.cut);
+  camera.position.copy(target).addScaledVector(n, 40);
+  renderer.clippingPlanes = [new THREE.Plane(n.clone().negate(), 0.001)];
+} else camera.position.set(...view.cam.pos);
+if (view.cam.up) camera.up.set(...view.cam.up);
+camera.lookAt(target);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(target);
+controls.update();
+
+// annotations
+const pairs = (list) => list.flatMap(([a, b]) => [a, b]);
+if (view.lines) scene.add(segs(pairs(view.lines)));
+if (view.dashed) scene.add(segs(pairs(view.dashed), DASH));
+if (view.cutLines) scene.add(segs(view.cutLines.flatMap(([y, inset]) => [V(-R180 + inset, y), V(1.0, y)]), THIN));
+if (view.cutLinesB) scene.add(segs(view.cutLinesB.flatMap((y) => [B(y === BOX || y === L1 ? R270 : R270 - EDGE, y), B(R270 - 1.8, y)]), THIN));
+const labels = [];
+const add = (cls, p, text) => { const el = document.createElement("div"); el.className = cls; el.textContent = text; stage.appendChild(el); labels.push([el, p]); };
+for (const [a, b, text] of view.dims || []) {
+  const d = b.clone().sub(a), t = new THREE.Vector3().crossVectors(d, camera.getWorldDirection(new THREE.Vector3())).normalize().multiplyScalar(0.05 * view.width / 7);
+  scene.add(segs([a, b, a.clone().add(t), a.clone().sub(t), b.clone().add(t), b.clone().sub(t)], THIN));
+  add("d", a.clone().lerp(b, 0.5), text);
+}
+const CLEAN = true;
+if (!CLEAN) for (const [p, n] of view.marks || []) add("n", p, n);
+if (CLEAN) document.getElementById("legend").style.display = "none";
+document.getElementById("legend").innerHTML = view.legend.map((s, i) => `<div><span class="n">${i + 1}</span>${s}</div>`).join("");
+const bar = document.getElementById("scale");
+if (view.scale) { bar.style.width = view.scale * Wpx / view.width + "px"; bar.firstChild.textContent = view.scale + " m"; } else bar.style.display = "none";
+if (!q.has("shot")) document.getElementById("nav").innerHTML = Object.keys(VIEWS).map((k) => `<a href="?view=${k}&n2=${N2}${CLEAN ? "&limpo=1" : ""}">${VIEWS[k].title}</a>`).join("") + ` <a href="?view=${id}&n2=${N2}${CLEAN ? "" : "&limpo=1"}">${CLEAN ? "[com números e legenda]" : "[sem números e legenda]"}</a> (arraste para girar)`;
+
+function frame() {
+  renderer.render(scene, camera);
+  for (const [el, p] of labels) {
+    const v = p.clone().project(camera);
+    el.style.left = (v.x + 1) / 2 * Wpx + "px";
+    el.style.top = (1 - v.y) / 2 * Hpx + "px";
+  }
+}
+frame();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>
