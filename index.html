@@ -29,6 +29,7 @@
   #tip p { margin: 0; }
   #tip .more { margin-top: 8px; font-size: 12px; color: #666; }
   #tip .more a { color: #24345e; text-decoration: underline; cursor: pointer; }
+  #mode { position: fixed; z-index: 4; top: 12px; right: 12px; font-size: 13px; color: #24345e; background: #fff; border: 1px solid #24345e; border-radius: 16px; padding: 6px 12px; text-decoration: none; }
   #hint { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: #888; pointer-events: none; }
 </style>
 <script type="importmap">
@@ -46,7 +47,7 @@
   <div id="scale"><span></span></div>
   <div id="nav"></div>
 </div>
-<div id="tip"></div><div id="hint">arraste para girar · toque num objeto</div>
+<div id="tip"></div><a id="mode"></a><div id="hint">arraste para girar · toque num objeto</div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -405,8 +406,9 @@ function surroundings() {
 }
 function ceiling() {
   const g = new THREE.Group(), mirror = cyl(R_MIRROR, 0.01, 0xcfe3ee, 0.55), proj = box(0.34, 0.15, 0.26, C.white);
-  mirror.position.y = CEIL; proj.position.y = LENS + 0.075;
-  const lens = new THREE.Vector3(0, LENS, 0);
+  mirror.position.y = CEIL; proj.position.y = CEIL + 0.005 + 0.075;          // projector behind the mirror, only the lens comes through
+  const glassLens = cyl(0.04, 0.04, "#2a2a2a"); glassLens.position.y = CEIL - 0.015; glassLens.userData.k = "projetor"; g.add(glassLens);
+  const lens = new THREE.Vector3(0, CEIL - 0.035, 0);
   for (const [[w, d], color, op] of (H ? [[BIG, 0xf5d76e, 0.2]] : [[BIG, 0xf5d76e, 0.16], [SMALL, 0xf0a24a, 0.22]])) {
     const cs = rect(w, d).map(([x, z]) => new THREE.Vector3(x, L1 + 0.01, z)), pos = [];
     cs.forEach((c, i) => { const e = cs[(i + 1) % 4]; pos.push(lens.x, lens.y, lens.z, c.x, c.y, c.z, e.x, e.y, e.z); });
@@ -600,7 +602,7 @@ const stage = document.getElementById("stage");
 stage.style.height = Hpx + "px";
 document.getElementById("title").textContent = "Clareira — " + view.title;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, stencil: true });
 renderer.setPixelRatio(Math.max(2, window.devicePixelRatio));
 renderer.setSize(Wpx, Hpx);
 renderer.setClearColor(0xffffff, 1);
@@ -622,9 +624,26 @@ scene.add(world);
 view.show.forEach((k) => world.add(parts[k]()));
 if (view.onlyAt === 180) world.rotation.y = -rad(180 - CUT);   // bring the cut direction onto the drawing plane
 
+// ---------- reflection on the underside of the mirror ----------
+// a mirrored copy of the room above the mirror plane, drawn only through the disc (stencil), so it shows when looking from below
+{
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(R_MIRROR, 96), new THREE.MeshBasicMaterial({ color: 0xeef3f6, depthWrite: false,
+    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
+  disc.rotation.x = Math.PI / 2; disc.position.y = CEIL - 0.006; disc.renderOrder = 1;
+  scene.add(disc);
+  const refl = new THREE.Group(), seen = new Map();
+  const masked = (m) => { if (!seen.has(m)) { const c = m.clone(); c.stencilWrite = true; c.stencilRef = 1; c.stencilFunc = THREE.EqualStencilFunc; if (c.isLineMaterial) { c.side = THREE.DoubleSide; lineMats.push(c); } seen.set(m, c); } return seen.get(m); };
+  world.children.slice(0, 2).forEach((part) => refl.add(part.clone(true)));
+  refl.traverse((o) => { if (o.material) { o.material = Array.isArray(o.material) ? o.material.map(masked) : masked(o.material); o.renderOrder = 2; } });
+  refl.scale.y = -1; refl.position.y = 2 * CEIL;
+  scene.add(refl);
+}
+
 const hView = view.width * Hpx / Wpx;
-const camera = new THREE.OrthographicCamera(-view.width / 2, view.width / 2, hView / 2, -hView / 2, 0.1, 200);
-const target = new THREE.Vector3(...view.cam.target);
+const LIE = q.has("deitado");                  // seen lying on the mattress, 2 m from the centre, looking up at the mirror
+const camera = LIE ? new THREE.PerspectiveCamera(85, Wpx / Hpx, 0.03, 200) : new THREE.OrthographicCamera(-view.width / 2, view.width / 2, hView / 2, -hView / 2, 0.1, 200);
+const eyeLie = pol(2.0, 70, L1 + 0.12), target = LIE ? eyeLie.clone().add(new THREE.Vector3(-eyeLie.x, 0, -eyeLie.z).normalize().multiplyScalar(0.012)).add(new THREE.Vector3(0, 0.05, 0)) : new THREE.Vector3(...view.cam.target);
+if (LIE) view.cam = { pos: eyeLie.toArray() };
 if (view.cut !== undefined) {
   const n = sectionN(view.cut);
   camera.position.copy(target).addScaledVector(n, 40);
@@ -636,6 +655,8 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(target);
 controls.enablePan = false;                    // the turning centre stays on the mattress
 controls.minZoom = 0.6; controls.maxZoom = 5;
+if (LIE) { controls.enableZoom = false; controls.rotateSpeed = -0.35; }
+if (LIE) world.traverse((o) => { if (o.userData.k === "espelho") o.material.forEach((m) => { m.opacity = 0.12; }); });   // from below the mirror shows the reflection, barely tinted
 controls.update();
 
 // ---------- click on an object: name and short description ----------
@@ -648,11 +669,13 @@ const INFO = {
   mesa: ["Mesa", "Madeira, em semicírculo, Ø 2,1 m, a 75 cm do piso."],
   banquinho: ["Banquinho", "Cinco por mesa, de 40 a 55 cm de altura."],
   cartao: ["Cartões", "21 × 10 cm, sobre a mesa."],
-  cilindro: ["Cilindro dos papéis", "Vidro, Ø 60 cm × 1,2 m, sobre base com ventilador."],
-  espelho: ["Espelho no teto", "Ø 5 m, com o projetor no centro."],
-  projetor: ["Projetor", "No centro do espelho, voltado para o centro branco."],
+  cilindro: ["Cilindro dos papéis", "Acrílico, Ø 60 cm × 1,2 m, sobre base com ventilador."],
+  espelho: ["Espelho no teto", "Ø 5 m, com um furo no centro para a lente do projetor."],
+  projetor: ["Projetor", "Atrás do espelho; só a lente passa pelo furo, voltada para o centro branco."],
   luz: ["Luz da projeção", "2,4 × 1,8 m sobre o centro do colchão."],
 };
+const mode = document.getElementById("mode"); mode.textContent = LIE ? "ver de fora" : "ver deitado, pelo espelho"; mode.href = LIE ? "?" : "?deitado=1";
+if (LIE) document.getElementById("hint").textContent = "arraste para olhar em volta · toque num objeto";
 const tip = document.getElementById("tip"), ray = new THREE.Raycaster();
 ray.params.Line2 = { threshold: 0 };
 const keyOf = (o) => { for (; o; o = o.parent) if (o.userData.k) return o.userData.k; return null; };
