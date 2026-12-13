@@ -57,7 +57,7 @@ import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 
 // ---------- parameters (metres) ----------
-const WOODH = 0.27, EVA = 0.03, BOX = WOODH + EVA, FIRM = 0.10, SOFT = 0.05, L1 = BOX + FIRM + SOFT;   // plywood 27 + EVA 3 = rigid base 30; D45 10; soft 5;   // level 1 = 0.45
+const WOODH = 0.27, EVA = 0.03, BOX = WOODH + EVA, FIRM = 0.10, SOFT = 0.05, L1 = BOX + FIRM + SOFT, SKIRT = FIRM + SOFT + EVA + 0.10, HEM = L1 - SKIRT;   // plywood 27 + EVA 3 = rigid base 30; D45 10; soft 5;   // level 1 = 0.45
 let EDGE = 0.20;                                                      // border strip without the soft layer
 const L2 = 0.75, RUN = 0.45, TOP = 0.45;                              // level 2: slope run, flat top
 const ARCS = [[333, 50, 2.75], [180, 60, 2.7], [105, 46, 2.45]];      // centre deg, span deg, radius of the foot of the slope
@@ -329,9 +329,9 @@ function assembled() {
     g.add(loop([[-0.9, -0.3], [0.9, -0.3], [0.9, 0.3], [-0.9, 0.3]].map(([u, v]) => new THREE.Vector3(x + u * c - v * sn, L1 + 0.012, z + u * sn + v * c)), DASH));
   }
   if (TOPCOVER) {                              // cover over the foam only, wooden base left bare; seams towards the tables
-    const wb = slab(outline(), 0, WOODH, C.wood, C.woodSide); wb.userData.k = "base";
-    g.add(wb, slab(outline(), WOODH, L1, C.cloth, C.clothSide));
-    g.add(segs(SEMIS.flatMap((d) => { const a = rad(d), r0 = Math.min(BIG[0] / 2 / Math.abs(Math.cos(a)), BIG[1] / 2 / Math.abs(Math.sin(a))); return [pol(r0, d, L1 + 0.004), pol(rEdge(a), d, L1 + 0.004), pol(rEdge(a), d, L1), pol(rEdge(a), d, WOODH)]; }), lineMat(0x93a4cc, 1.6)));
+    const wb = slab(outline(), 0, HEM, C.wood, C.woodSide); wb.userData.k = "base";
+    g.add(wb, slab(outline(), HEM, L1, C.cloth, C.clothSide));
+    g.add(segs(SEMIS.flatMap((d) => { const a = rad(d), r0 = Math.min(BIG[0] / 2 / Math.abs(Math.cos(a)), BIG[1] / 2 / Math.abs(Math.sin(a))); return [pol(r0, d, L1 + 0.004), pol(rEdge(a), d, L1 + 0.004), pol(rEdge(a), d, L1), pol(rEdge(a), d, HEM)]; }), lineMat(0x93a4cc, 1.6)));
   } else g.add(slab(outline(), 0, L1, C.cloth, C.clothSide));
   mesas(g, L1, C.cloth, C.clothSlope);
   bordas(g, L1, C.cloth, C.clothSlope);
@@ -703,8 +703,8 @@ if (LIE) { let first = null; world.traverse((o) => { if (!first && o.userData.k 
 
 // ---------- click on an object: name and short description ----------
 const INFO = {
-  colchao: ["Colchão", "Modular, 45cm de altura total: sobre a base, 3cm de placas de EVA, 10cm de espuma D45 e 5cm de espuma macia, com capa de sarja de algodão azul-marinho em quatro panos. Na faixa da borda, só espuma firme, para sentar."],
-  base: ["Base do colchão", "Caixas de compensado em módulos, com 27cm de altura."],
+  colchao: ["Colchão", "Modular, 45cm de altura total: sobre a base, 3cm de placas de EVA, 10cm de espuma D45 e 5cm de espuma macia, com capa de sarja de algodão azul-marinho em quatro panos, que desce 28cm pela lateral e cobre as espumas, o EVA e 10cm da base. EVA em placas de 1m × 1m; espumas em placas de 2,44m × 1,22m, com as emendas desencontradas entre as camadas. Na faixa da borda, só espuma firme, para sentar."],
+  base: ["Base do colchão", "Caixas de compensado em módulos de 2,44m × 1,22m, com 27cm de altura. Os 10cm de cima ficam sob a saia da capa."],
   centro: ["Centro branco", "Área de projeção, entorno de 2,4m × 1,8m."],
   almofada: ["Almofada de encosto", "Solta, com aba sob o corpo. Serve em três posições: 55° com 65cm de altura, 55° com 38cm ou 35° com 46cm."],
   travesseiro: ["Travesseiro", "Solto, 50cm × 35cm, preenchido com grânulos de polipropileno."],
