@@ -702,18 +702,18 @@ if (LIE) { let first = null; world.traverse((o) => { if (!first && o.userData.k 
 
 // ---------- click on an object: name and short description ----------
 const INFO = {
-  colchao: ["Colchão", "Espuma firme de 10 cm e espuma macia de 4 cm, com capa de tecido em quatro panos. Fica a 45 cm do piso em toda a borda; na faixa da borda, só espuma firme, para sentar."],
-  base: ["Base do colchão", "Caixas de madeira em módulos, com 31 cm de altura."],
-  centro: ["Centro branco", "Área de projeção, 2,4 × 1,8 m."],
-  almofada: ["Almofada de encosto", "Solta, com aba sob o corpo. Serve em três posições: 55° com 65 cm de altura, 55° com 38 cm ou 35° com 46 cm."],
-  travesseiro: ["Travesseiro", "Solto, 50 × 35 cm."],
-  mesa: ["Mesa", "Madeira, em semicírculo, Ø 2,1 m, a 75 cm do piso."],
-  banquinho: ["Banquinho", "Cinco por mesa, de 40 a 55 cm de altura."],
-  cartao: ["Cartões", "21 × 10 cm, sobre a mesa."],
-  cilindro: ["Cilindro dos papéis", "Acrílico, Ø 60 cm × 1,2 m, sobre base com ventilador."],
-  espelho: ["Espelho no teto", "Ø 5 m, com um furo no centro para a lente do projetor."],
+  colchao: ["Colchão", "Modular, 45cm de altura total: 10cm de espuma D45 e 4cm de espuma macia ou viscoelástica sobre a base, com capa de tecido em quatro panos. Na faixa da borda, só espuma firme, para sentar."],
+  base: ["Base do colchão", "Caixas de compensado em módulos, com 31cm de altura."],
+  centro: ["Centro branco", "Área de projeção, entorno de 2,4m × 1,8m."],
+  almofada: ["Almofada de encosto", "Solta, com aba sob o corpo. Serve em três posições: 55° com 65cm de altura, 55° com 38cm ou 35° com 46cm."],
+  travesseiro: ["Travesseiro", "Solto, 50cm × 35cm, preenchido com grânulos de polipropileno."],
+  mesa: ["Mesa", "Madeira, em semicírculo, 2,1m de diâmetro, a 75cm do piso."],
+  banquinho: ["Banquinho", "Cinco por mesa, de 40cm a 55cm de altura."],
+  cartao: ["Cartões", "21cm × 10cm, sobre a mesa."],
+  cilindro: ["Cilindro dos papéis", "Acrílico, 60cm de diâmetro e 1,2m de altura, sobre base com ventilador."],
+  espelho: ["Espelho no teto", "5m de diâmetro, com um furo no centro para a lente do projetor."],
   projetor: ["Projetor", "Atrás do espelho; só a lente passa pelo furo, voltada para o centro branco."],
-  luz: ["Luz da projeção", "2,4 × 1,8 m sobre o centro do colchão."],
+  luz: ["Luz da projeção", "Entorno de 2,4m × 1,8m sobre o centro do colchão."],
 };
 const mode = document.getElementById("mode"); const link = (lie, mir) => "?" + [lie ? "deitado=1" : "", mir !== "plano" ? "espelho=" + mir : ""].filter(Boolean).join("&");
 mode.textContent = LIE ? "ver de fora" : "ver deitado, pelo espelho"; mode.href = link(!LIE, MIRROR);
