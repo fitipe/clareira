@@ -661,13 +661,41 @@ if (view.cut !== undefined) {
 } else camera.position.set(...view.cam.pos);
 if (view.cam.up) camera.up.set(...view.cam.up);
 camera.lookAt(target);
-const controls = new OrbitControls(camera, renderer.domElement);
+let controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(target);
 controls.enablePan = false;                    // the turning centre stays on the mattress
 controls.minZoom = 0.6; controls.maxZoom = 5;
 if (LIE) { controls.enableZoom = false; controls.rotateSpeed = -0.35; }
 if (LIE) world.traverse((o) => { if (o.userData.k === "espelho") [].concat(o.material).forEach((m) => { m.opacity = 0.12; }); });   // from below the mirror shows the reflection, barely tinted
 controls.update();
+
+// ---------- lying down: place, direction of the look, and where the own eyes show in the mirror ----------
+const eyes = new THREE.Group();
+if (LIE) {
+  for (const sx of [-1, 1]) {                  // drawn about four times larger than the real reflection, to be seen
+    const white = outlined(new THREE.Mesh(new THREE.CircleGeometry(0.034, 32).scale(1, 0.58, 1), flat("#ffffff")), THIN, 1), pupil = new THREE.Mesh(new THREE.CircleGeometry(0.012, 24), flat("#1d1d1d"));
+    white.rotation.x = pupil.rotation.x = Math.PI / 2; white.position.x = pupil.position.x = sx * 0.062; pupil.position.y = -0.002;
+    white.renderOrder = pupil.renderOrder = 3; white.children[0].renderOrder = 3;
+    eyes.add(white, pupil);
+  }
+  scene.add(eyes);
+}
+function lookFrom(p) {                         // head towards the centre, feet towards the edge, looking at the screen in the mirror
+  const r = Math.hypot(p.x, p.z), c = r > 0.05 ? new THREE.Vector3(-p.x, 0, -p.z).normalize() : new THREE.Vector3(1, 0, 0);
+  controls.dispose();
+  camera.up.copy(c);                           // the top of the view is the top of the head; the look turns around the body axis
+  camera.position.copy(p);
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enablePan = false; controls.enableZoom = false; controls.rotateSpeed = -0.35;
+  controls.target.copy(p).addScaledVector(new THREE.Vector3(0, CEIL - p.y, 0).addScaledVector(c, r / 2).normalize(), 0.05);
+  controls.update();
+  const m = new THREE.Vector3(p.x, CEIL, p.z);  // point of the mirror whose normal passes through the eye
+  if (SAG) { const C = new THREE.Vector3(0, CEIL + SAG - SGN * R_C, 0); m.copy(p).sub(C).normalize().multiplyScalar(R_C).add(C); }
+  eyes.position.copy(m); eyes.position.y -= 0.01;
+  eyes.rotation.y = Math.atan2(c.x, c.z);      // the line between the eyes crosses the body
+}
+const seat = (node) => { const bx = new THREE.Box3().setFromObject(node), c = bx.getCenter(new THREE.Vector3()); lookFrom(new THREE.Vector3(c.x, bx.max.y + 0.1, c.z)); };
+if (LIE) { let first = null; world.traverse((o) => { if (!first && o.userData.k === "travesseiro") first = o; }); scene.updateMatrixWorld(true); seat(first); }
 
 // ---------- click on an object: name and short description ----------
 const INFO = {
@@ -729,10 +757,7 @@ renderer.domElement.addEventListener("pointerup", (e) => {
       h = hitsOf(ray).find((x) => !["luz", "espelho", "projetor"].includes(keyOf(x.object)));
     }
     if (!h || !["travesseiro", "almofada"].includes(keyOf(h.object))) return;
-    const bx = new THREE.Box3().setFromObject(nodeOf(h.object)), c = bx.getCenter(new THREE.Vector3()), look = controls.target.clone().sub(camera.position);
-    camera.position.set(c.x, bx.max.y + 0.1, c.z);
-    controls.target.copy(camera.position).add(look);
-    controls.update();
+    seat(nodeOf(h.object));
     return;
   }
   const keys = [], nodes = {};
