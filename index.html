@@ -29,7 +29,8 @@
   #tip p { margin: 0; }
   #tip .more { margin-top: 8px; font-size: 12px; color: #666; }
   #tip .more a { color: #24345e; text-decoration: underline; cursor: pointer; }
-  #mode { position: fixed; z-index: 4; top: 12px; right: 12px; font-size: 13px; color: #24345e; background: #fff; border: 1px solid #24345e; border-radius: 16px; padding: 6px 12px; text-decoration: none; }
+  #curve { top: 48px !important; }
+  #mode, #curve { position: fixed; z-index: 4; top: 12px; right: 12px; font-size: 13px; color: #24345e; background: #fff; border: 1px solid #24345e; border-radius: 16px; padding: 6px 12px; text-decoration: none; }
   #hint { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: #888; pointer-events: none; }
 </style>
 <script type="importmap">
@@ -47,7 +48,7 @@
   <div id="scale"><span></span></div>
   <div id="nav"></div>
 </div>
-<div id="tip"></div><a id="mode"></a><div id="hint">arraste para girar · toque num objeto</div>
+<div id="tip"></div><a id="mode"></a><a id="curve"></a><div id="hint">arraste para girar · toque num objeto</div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -89,6 +90,9 @@ const MESAS = LAYOUTS[N2];
 const PLACES = N2 === "b" ? [[-3.1, -0.35, 0], [-3.1, 0.35, 0], [0.15, 2.7, 90], [0.85, 2.7, 90]] : [];   // lying modules 180 x 60 cm: x, z, direction
 const BIG = H ? [2.4, 1.8] : [3.2, 2.4], SMALL = [1.6, 1.2];
 const CEIL = 3.0, R_MIRROR = 2.5, LENS = 2.82;
+const SAG = new URLSearchParams(location.search).has("plano") ? 0 : 0.153;     // concave mirror: 7 degrees at the rim, centre 15 cm above it
+const R_C = SAG ? (R_MIRROR * R_MIRROR + SAG * SAG) / (2 * SAG) : 0, capY = (r) => CEIL + SAG - (SAG ? R_C - Math.sqrt(R_C * R_C - r * r) : 0);
+const capGeo = (r0) => new THREE.LatheGeometry(Array.from({ length: 25 }, (_, i) => { const r = r0 + (R_MIRROR - r0) * i / 24; return new THREE.Vector2(r, capY(r)); }), 96);
 const G = N2 === "g" || H, F = N2 === "f" || G, E = N2 === "e" || F;
 const TVS = E ? [] : [180, 300, 60], CYLS = H ? [87, 177, 267, 357] : E ? [107, 234, 351] : [0, 120, 240], TABLES = E ? [] : [30, 150, 270], OUT = 1.0, TGAP = 0.1;
 const SEMIS = H ? [42, 132, 222, 312] : E ? [42, 162, 282] : [], SEMI_R = H ? 1.05 : 0.75, SEMI_H = [0.75, 0.60];        // half-round wooden tables, two heights side by side
@@ -405,10 +409,10 @@ function surroundings() {
   return g;
 }
 function ceiling() {
-  const g = new THREE.Group(), mirror = cyl(R_MIRROR, 0.01, 0xcfe3ee, 0.55), proj = box(0.34, 0.15, 0.26, C.white);
-  mirror.position.y = CEIL; proj.position.y = CEIL + 0.005 + 0.075;          // projector behind the mirror, only the lens comes through
-  const glassLens = cyl(0.04, 0.04, "#2a2a2a"); glassLens.position.y = CEIL - 0.015; glassLens.userData.k = "projetor"; g.add(glassLens);
-  const lens = new THREE.Vector3(0, CEIL - 0.035, 0);
+  const g = new THREE.Group(), mirror = new THREE.Mesh(capGeo(0.04), flat(0xcfe3ee, 0.55)), proj = box(0.34, 0.15, 0.26, C.white);
+  mirror.add(loop(Array.from({ length: 96 }, (_, i) => pol(R_MIRROR, i * 3.75, CEIL)), INK)); proj.position.y = CEIL + SAG + 0.005 + 0.075;          // projector behind the mirror, only the lens comes through
+  const glassLens = cyl(0.04, 0.04, "#2a2a2a"); glassLens.position.y = CEIL + SAG - 0.015; glassLens.userData.k = "projetor"; g.add(glassLens);
+  const lens = new THREE.Vector3(0, CEIL + SAG - 0.035, 0);
   for (const [[w, d], color, op] of (H ? [[BIG, 0xf5d76e, 0.2]] : [[BIG, 0xf5d76e, 0.16], [SMALL, 0xf0a24a, 0.22]])) {
     const cs = rect(w, d).map(([x, z]) => new THREE.Vector3(x, L1 + 0.01, z)), pos = [];
     cs.forEach((c, i) => { const e = cs[(i + 1) % 4]; pos.push(lens.x, lens.y, lens.z, c.x, c.y, c.z, e.x, e.y, e.z); });
@@ -627,15 +631,20 @@ if (view.onlyAt === 180) world.rotation.y = -rad(180 - CUT);   // bring the cut 
 // ---------- reflection on the underside of the mirror ----------
 // a mirrored copy of the room above the mirror plane, drawn only through the disc (stencil), so it shows when looking from below
 {
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(R_MIRROR, 96), new THREE.MeshBasicMaterial({ color: 0xeef3f6, depthWrite: false,
+  const disc = new THREE.Mesh(capGeo(0), new THREE.MeshBasicMaterial({ color: 0xeef3f6, depthWrite: false, side: THREE.FrontSide,
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
-  disc.rotation.x = Math.PI / 2; disc.position.y = CEIL - 0.006; disc.renderOrder = 1;
+  disc.position.y = -0.006; disc.renderOrder = 1;
   scene.add(disc);
   const refl = new THREE.Group(), seen = new Map();
   const masked = (m) => { if (!seen.has(m)) { const c = m.clone(); c.stencilWrite = true; c.stencilRef = 1; c.stencilFunc = THREE.EqualStencilFunc; if (c.isLineMaterial) { c.side = THREE.DoubleSide; lineMats.push(c); } seen.set(m, c); } return seen.get(m); };
   world.children.slice(0, 2).forEach((part) => refl.add(part.clone(true)));
   refl.traverse((o) => { if (o.material) { o.material = Array.isArray(o.material) ? o.material.map(masked) : masked(o.material); o.renderOrder = 2; } });
-  refl.scale.y = -1; refl.position.y = 2 * CEIL;
+  // paraxial image of a spherical mirror (flat when k = 0): a projective map, depth u below the vertex goes to u / (1 - u k) above it, sideways scale 1 / (1 - u k)
+  const k = SAG ? 2 / R_C : 0, y0 = CEIL + SAG;
+  refl.matrixAutoUpdate = false;
+  refl.matrix.set(1, 0, 0, 0,  0, y0 * k - 1, 0, 2 * y0 - y0 * y0 * k,  0, 0, 1, 0,  0, k, 0, 1 - k * y0);
+  refl.matrixWorldNeedsUpdate = true;
+  refl.traverse((o) => { o.frustumCulled = false; });
   scene.add(refl);
 }
 
@@ -656,7 +665,7 @@ controls.target.copy(target);
 controls.enablePan = false;                    // the turning centre stays on the mattress
 controls.minZoom = 0.6; controls.maxZoom = 5;
 if (LIE) { controls.enableZoom = false; controls.rotateSpeed = -0.35; }
-if (LIE) world.traverse((o) => { if (o.userData.k === "espelho") o.material.forEach((m) => { m.opacity = 0.12; }); });   // from below the mirror shows the reflection, barely tinted
+if (LIE) world.traverse((o) => { if (o.userData.k === "espelho") [].concat(o.material).forEach((m) => { m.opacity = 0.12; }); });   // from below the mirror shows the reflection, barely tinted
 controls.update();
 
 // ---------- click on an object: name and short description ----------
@@ -674,7 +683,9 @@ const INFO = {
   projetor: ["Projetor", "Atrás do espelho; só a lente passa pelo furo, voltada para o centro branco."],
   luz: ["Luz da projeção", "2,4 × 1,8 m sobre o centro do colchão."],
 };
-const mode = document.getElementById("mode"); mode.textContent = LIE ? "ver de fora" : "ver deitado, pelo espelho"; mode.href = LIE ? "?" : "?deitado=1";
+const mode = document.getElementById("mode"); const link = (lie, flatM) => "?" + [lie ? "deitado=1" : "", flatM ? "plano=1" : ""].filter(Boolean).join("&");
+mode.textContent = LIE ? "ver de fora" : "ver deitado, pelo espelho"; mode.href = link(!LIE, !SAG);
+const curve = document.getElementById("curve"); curve.textContent = SAG ? "espelho côncavo · ver plano" : "espelho plano · ver côncavo"; curve.href = link(LIE, !!SAG);
 if (LIE) document.getElementById("hint").textContent = "arraste para olhar em volta · toque num objeto";
 const tip = document.getElementById("tip"), ray = new THREE.Raycaster();
 ray.params.Line2 = { threshold: 0 };
