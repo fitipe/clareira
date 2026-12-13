@@ -29,7 +29,7 @@
   #tip p { margin: 0; }
   #tip .more { margin-top: 8px; font-size: 12px; color: #666; }
   #tip .more a { color: #24345e; text-decoration: underline; cursor: pointer; }
-  #curve { top: 48px !important; }
+  #curve { top: 48px !important; display: none; }
   #mode, #curve { position: fixed; z-index: 4; top: 12px; right: 12px; font-size: 13px; color: #24345e; background: #fff; border: 1px solid #24345e; border-radius: 16px; padding: 6px 12px; text-decoration: none; }
   #hint { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: #888; pointer-events: none; }
 </style>
@@ -90,7 +90,8 @@ const MESAS = LAYOUTS[N2];
 const PLACES = N2 === "b" ? [[-3.1, -0.35, 0], [-3.1, 0.35, 0], [0.15, 2.7, 90], [0.85, 2.7, 90]] : [];   // lying modules 180 x 60 cm: x, z, direction
 const BIG = H ? [2.4, 1.8] : [3.2, 2.4], SMALL = [1.6, 1.2];
 const CEIL = 3.0, R_MIRROR = 2.5, LENS = 2.82;
-const MIRROR = new URLSearchParams(location.search).get("espelho") || "plano", SAG = { concavo: 0.153, convexo: -0.153 }[MIRROR] || 0;   // 7 degrees at the rim; concave: centre 15 cm above the rim, convex: below
+const MIRROR = "plano",   // curved versions switched off: put back new URLSearchParams(location.search).get("espelho") || "plano" and show #curve
+       SAG = { concavo: 0.153, convexo: -0.153 }[MIRROR] || 0;   // 7 degrees at the rim; concave: centre 15 cm above the rim, convex: below
 const SGN = Math.sign(SAG), R_C = SAG ? (R_MIRROR * R_MIRROR + SAG * SAG) / (2 * Math.abs(SAG)) : 0, capY = (r) => CEIL + SAG - SGN * (SAG ? R_C - Math.sqrt(R_C * R_C - r * r) : 0);
 const capGeo = (r0) => new THREE.LatheGeometry(Array.from({ length: 25 }, (_, i) => { const r = r0 + (R_MIRROR - r0) * i / 24; return new THREE.Vector2(r, capY(r)); }), 96);
 const G = N2 === "g" || H, F = N2 === "f" || G, E = N2 === "e" || F;
