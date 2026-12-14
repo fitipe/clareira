@@ -299,6 +299,14 @@ function centre(group, y) {
   const cw = slab(rect(...BIG), y, y + 0.004, C.white, C.white); cw.userData.k = "centro"; group.add(cw);
   if (!H) group.add(loop(rect(...SMALL).map(([x, z]) => new THREE.Vector3(x, y + 0.012, z)), ORANGE));
 }
+// four sets of foam around the screen module: set i runs from screen corner i to corner i + 1, and out to the edge between two tables
+const CORN = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => [sx * BIG[0] / 2, sz * BIG[1] / 2]);
+const setPt = (i, f, t, y, inset = 0) => { const a = CORN[i], b = CORN[(i + 1) % 4], d = SEMIS[i] + (((SEMIS[(i + 1) % 4] - SEMIS[i]) + 360) % 360) * f, e = pol(rEdge(rad(d)) - inset, d);
+  const x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f; return new THREE.Vector3(x + (e.x - x) * t, y, z + (e.z - z) * t); };
+const setLine = (i, f, y, inset = 0, t0 = 0, t1 = 1) => [setPt(i, f, t0, y, inset), setPt(i, f, t1, y, inset)];
+const setArc = (i, t, y, inset = 0, n = 24) => Array.from({ length: n }, (_, k) => [setPt(i, k / n, t, y, inset), setPt(i, (k + 1) / n, t, y, inset)]).flat();
+const rectLines = (y) => CORN.flatMap((c, i) => [new THREE.Vector3(c[0], y, c[1]), new THREE.Vector3(CORN[(i + 1) % 4][0], y, CORN[(i + 1) % 4][1])]);
+const seams = (y, yb) => [0, 1, 2, 3].flatMap((i) => { const e = pol(rEdge(rad(SEMIS[i])), SEMIS[i]); return [new THREE.Vector3(CORN[i][0], y + 0.004, CORN[i][1]), e.clone().setY(y + 0.004), e.clone().setY(y), e.clone().setY(yb)]; });
 function layers(lift, exploded) {
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(slab(outline(), lift.box, lift.box + WOODH, C.wood, C.woodSide));
@@ -331,7 +339,7 @@ function assembled() {
   if (TOPCOVER) {                              // cover over the foam only, wooden base left bare; seams towards the tables
     const wb = slab(outline(), 0, HEM, C.wood, C.woodSide); wb.userData.k = "base";
     g.add(wb, slab(outline(), HEM, L1, C.cloth, C.clothSide));
-    g.add(segs(SEMIS.flatMap((d) => { const a = rad(d), r0 = Math.min(BIG[0] / 2 / Math.abs(Math.cos(a)), BIG[1] / 2 / Math.abs(Math.sin(a))); return [pol(r0, d, L1 + 0.004), pol(rEdge(a), d, L1 + 0.004), pol(rEdge(a), d, L1), pol(rEdge(a), d, HEM)]; }), lineMat(0x93a4cc, 1.6)));
+    g.add(segs(seams(L1, HEM), lineMat(0x93a4cc, 1.6)));
   } else g.add(slab(outline(), 0, L1, C.cloth, C.clothSide));
   mesas(g, L1, C.cloth, C.clothSlope);
   bordas(g, L1, C.cloth, C.clothSlope);
@@ -703,7 +711,7 @@ if (LIE) { let first = null; world.traverse((o) => { if (!first && o.userData.k 
 
 // ---------- click on an object: name and short description ----------
 const INFO = {
-  colchao: ["Colchão", "Modular, 45cm de altura total: sobre a base, 3cm de placas de EVA, 10cm de espuma D45 e 5cm de espuma macia, com capa de sarja de algodão azul-marinho em quatro panos, que desce 28cm pela lateral e cobre as espumas, o EVA e 10cm da base. EVA em placas de 1m × 1m; espumas em placas de 2,44m × 1,22m, com as emendas desencontradas entre as camadas. Na faixa da borda, só espuma firme, para sentar."],
+  colchao: ["Colchão", "Modular, 45cm de altura total: sobre a base, 3cm de placas de EVA, 10cm de espuma D45 e 5cm de espuma macia, com capa de sarja de algodão azul-marinho em quatro panos, que desce 28cm pela lateral e cobre as espumas, o EVA e 10cm da base. Espumas num módulo central sob a tela e quatro conjuntos em volta; cada pano da capa embala um conjunto, preso ao caixote junto à tela e na borda, com 30cm de sobreposição entre panos. Na faixa da borda, só espuma firme, para sentar."],
   base: ["Base do colchão", "Caixas de compensado em módulos de 2,44m × 1,22m, com 27cm de altura. Os 10cm de cima ficam sob a saia da capa."],
   centro: ["Centro branco", "Área de projeção, entorno de 2,4m × 1,8m."],
   almofada: ["Almofada de encosto", "Solta, com aba sob o corpo. Serve em três posições: 55° com 65cm de altura, 55° com 38cm ou 35° com 46cm."],
