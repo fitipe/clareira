@@ -31,7 +31,10 @@
   #tip .more a { color: #24345e; text-decoration: underline; cursor: pointer; }
   #curve { top: 48px !important; display: none; }
   #mode, #curve { position: fixed; z-index: 4; top: 12px; right: 12px; font-size: 13px; color: #24345e; background: #fff; border: 1px solid #24345e; border-radius: 16px; padding: 6px 12px; text-decoration: none; }
-  #hint { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: #888; pointer-events: none; }
+  #hint { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); bottom: 16px; max-width: calc(100% - 32px); box-sizing: border-box; text-align: center; font-size: 16px; line-height: 1.3; color: #444; background: rgba(255,255,255,.85); border-radius: 14px; padding: 5px 14px; pointer-events: none; }
+  @media (max-width: 760px), (pointer: coarse) {   /* phones: the bottom of the page hides under the browser bar, so the hint goes to the top left, beside the button */
+    #hint { left: 12px; top: 12px; bottom: auto; transform: none; max-width: calc(100% - 215px); text-align: left; font-size: 15px; padding: 5px 10px; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -48,7 +51,7 @@
   <div id="scale"><span></span></div>
   <div id="nav"></div>
 </div>
-<div id="tip"></div><a id="mode"></a><a id="curve"></a><div id="hint">arraste para girar · toque num objeto</div>
+<div id="tip"></div><a id="mode"></a><a id="curve"></a><div id="hint">arraste para girar · clique num objeto</div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -728,7 +731,7 @@ const mode = document.getElementById("mode"); const link = (lie, mir) => "?" + [
 mode.textContent = LIE ? "ver de fora" : "ver deitado, pelo espelho"; mode.href = link(!LIE, MIRROR);
 const curve = document.getElementById("curve"), NEXT = { plano: "convexo", convexo: "concavo", concavo: "plano" }, NAME = { plano: "plano", convexo: "convexo", concavo: "côncavo" };
 curve.textContent = "espelho " + NAME[MIRROR] + " · ver " + NAME[NEXT[MIRROR]]; curve.href = link(LIE, NEXT[MIRROR]);
-if (LIE) document.getElementById("hint").textContent = "arraste para olhar em volta · toque num travesseiro ou almofada para mudar de lugar";
+if (LIE) document.getElementById("hint").textContent = "arraste para olhar em volta · clique num travesseiro ou almofada para mudar de lugar";
 const tip = document.getElementById("tip"), ray = new THREE.Raycaster();
 ray.params.Line2 = { threshold: 0 };
 const keyOf = (o) => { for (; o; o = o.parent) if (o.userData.k) return o.userData.k; return null; };
