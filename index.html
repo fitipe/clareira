@@ -340,8 +340,6 @@ function assembled() {
   if (TOPCOVER) {                              // cover over the foam only, wooden base left bare; seams towards the tables
     const wb = slab(outline(), 0, HEM, C.wood, C.woodSide); wb.userData.k = "base";
     g.add(wb, slab(outline(), HEM, L1, C.cloth, C.clothSide));
-    g.add(segs(seams(L1, HEM), lineMat(0x93a4cc, 1.6)));
-    g.add(segs([0, 1, 2, 3].flatMap((i) => setLine(i, 0.075, L1 + 0.008)), lineMat(0x93a4cc, 1.2, true)));   // edge of the cloth underneath, 50 cm in
   } else g.add(slab(outline(), 0, L1, C.cloth, C.clothSide));
   mesas(g, L1, C.cloth, C.clothSlope);
   bordas(g, L1, C.cloth, C.clothSlope);
